@@ -42,6 +42,8 @@ async function extend() {
       (await db.prepare('INSERT INTO courses(title,level,goal,description,weeks,steps) VALUES(?,?,?,?,?,?)').run(c.title, c.level, c.goal, c.description, c.weeks, JSON.stringify(c.steps))); nc++;
     }
   });
+  // câu hỏi chưa có danh mục lấy theo đề chứa nó (học viên chỉ thấy câu của kỳ thi mình)
+  await db.prepare("UPDATE questions q SET catalog = e.exam_kind FROM exams e WHERE q.catalog='' AND e.sections ~ ('[\\[,]' || q.id::text || '[,\\]]')").run();
   return { exams: ne, lessons: nl, questions: nq, grammar: ng, courses: nc };
 }
 module.exports = { extend };

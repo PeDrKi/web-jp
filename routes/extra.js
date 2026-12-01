@@ -13,7 +13,7 @@ const bad = (res, m, c = 400) => res.status(c).json({ error: m });
 router.get('/grammar', wrap(async (req, res) => {
   const rows = (await db.prepare('SELECT tag, level, title, meaning FROM grammar ORDER BY level DESC, seq').all());
   const qs = (await db.prepare("SELECT tags FROM questions WHERE status='published'").all()).map((r) => j(r.tags, {}).grammar || []);
-  const stats = req.user ? (await C.tagStats(req.user.id)).gram : {};
+  const stats = req.user ? (await C.tagStats(req.user.id, C.scopeKind(req.user))).gram : {};
   const { level, q } = req.query;
   let out = rows.map((g) => ({ ...g, questions: qs.filter((t) => t.includes(g.tag)).length, mine: stats[g.tag] || null }));
   if (level) out = out.filter((g) => g.level === level);
@@ -25,7 +25,7 @@ router.get('/grammar/item', wrap(async (req, res) => {
   if (!g) return bad(res, 'Không tìm thấy mẫu ngữ pháp.', 404);
   const lessons = (await C.lessonsForTags([g.tag]));
   const nq = (await db.prepare("SELECT tags FROM questions WHERE status='published'").all()).filter((r) => (j(r.tags, {}).grammar || []).includes(g.tag)).length;
-  const mine = req.user ? ((await C.tagStats(req.user.id)).gram[g.tag] || null) : null;
+  const mine = req.user ? ((await C.tagStats(req.user.id, C.scopeKind(req.user))).gram[g.tag] || null) : null;
   res.json({ ...g, examples: j(g.examples, []), lessons, question_count: nq, mine });
 }));
 

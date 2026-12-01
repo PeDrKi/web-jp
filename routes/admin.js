@@ -196,12 +196,12 @@ function parseCSV(text) {
   if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
   return rows.filter((r) => r.some((c) => String(c).trim() !== ''));
 }
-const IMPORT_COLS = ['kind', 'level', 'section', 'qtype', 'stem', 'passage', 'option1', 'option2', 'option3', 'option4', 'answer', 'explanation', 'model_answer', 'accepted', 'points', 'grammar', 'kanji', 'situation', 'audio_script', 'difficulty', 'etype', 'max_len', 'catalog'];
+const IMPORT_COLS = ['kind', 'level', 'section', 'qtype', 'stem', 'passage', 'option1', 'option2', 'option3', 'option4', 'answer', 'explanation', 'model_answer', 'accepted', 'points', 'grammar', 'kanji', 'situation', 'audio_script', 'difficulty', 'etype', 'max_len', 'catalog', 'part'];
 // Tên cột tiếng Việt cũng được chấp nhận (giảng viên dễ soạn trên Excel)
 const COL_ALIAS = { 'loai': 'kind', 'loại': 'kind', 'loại câu': 'kind', 'cap do': 'level', 'cấp độ': 'level', 'phan thi': 'section', 'phần thi': 'section', 'dạng câu': 'qtype',
   'câu hỏi': 'stem', 'nội dung': 'stem', 'đoạn văn': 'passage', 'đáp án 1': 'option1', 'đáp án 2': 'option2', 'đáp án 3': 'option3', 'đáp án 4': 'option4',
   'đáp án đúng': 'answer', 'giải thích': 'explanation', 'đáp án mẫu': 'model_answer', 'đáp án chấp nhận': 'accepted', 'điểm': 'points',
-  'mức độ': 'difficulty', 'độ khó': 'difficulty', 'dạng tự luận': 'etype', 'giới hạn chữ': 'max_len', 'giới hạn': 'max_len', 'danh mục': 'catalog', 'loại đề': 'catalog' };
+  'mức độ': 'difficulty', 'độ khó': 'difficulty', 'dạng tự luận': 'etype', 'giới hạn chữ': 'max_len', 'giới hạn': 'max_len', 'danh mục': 'catalog', 'loại đề': 'catalog', 'nhóm': 'part', 'nhóm câu': 'part', 'phần đề': 'part', 'mondai': 'part' };
 const parseCatalog = (v) => { const n = C.normalize(v).replace(/^thi\s+/, '').trim(); return C.EXAM_KINDS[n] ? n : ''; };
 // "Khó vừa", "3", "dịch Nhật → Việt"… → giá trị lưu trong CSDL
 const DIFF_NAMES = C.DIFFS.map((d) => C.normalize(d));
@@ -266,6 +266,7 @@ router.get('/import/template.xlsx', (_req, res) => {
     ['points', 'không', 'Điểm tối đa của câu (1-100, mặc định 1)'],
     ['grammar, kanji, situation', 'không', 'Thẻ phân loại, cách nhau dấu phẩy'],
     ['audio_script', 'câu nghe', 'Kịch bản nghe: M:lời|F:lời'],
+    ['part', 'không', 'Tên nhóm câu trong đề, ví dụ "問題1 Kanji". Khi tạo đề, các dòng cùng nhóm nằm chung một phần; bỏ trống thì nhóm theo cột section'],
   ]), 'HuongDan');
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', 'attachment; filename="mau-nhap-cau-hoi.xlsx"');
@@ -286,6 +287,31 @@ router.post('/import/questions', A.requireRole(...AUTHORS), express.text({ type:
   const parsed = objs.map((o) => ({ row: o._row, q: importRowToQuestion(o) }));
   const errors = parsed.map((p) => ({ row: p.row, errors: C.validateQuestion(p.q) })).filter((e) => e.errors.length);
   if (errors.length) return bad(res, `Có ${errors.length} dòng lỗi. Không câu nào được nhập.`, 422, { errors });  // không nhập một nửa
+  // Có exam=1: tạo luôn đề thi từ các dòng trong file (nhóm theo cột part, không có thì theo section)
+  if (req.query.exam === '1') {
+    const b = req.query;
+    const level = /^N[1-5]$/.test(b.level) ? b.level : null; if (!level) return bad(res, 'Chọn cấp độ của đề.');
+    const title = String(b.title || '').trim().slice(0, 150); if (!title) return bad(res, 'Nhập tên đề.');
+    const anyEssay = parsed.some((p) => p.q.kind === 'essay');
+    const kindE = kindOf(b.exam_kind, anyEssay);
+    if (C.MCQ_ONLY.includes(kindE) && anyEssay) return bad(res, CERT_MCQ, 422);
+    const diff = Number(b.difficulty) || 0;
+    const meta = examMeta({ level, title, minutes: b.minutes, scale: b.scale, publish: b.publish !== '0' });
+    const status = !meta.publish ? 'draft' : req.user.role === 'editor' ? 'pending' : 'published';
+    const groups = new Map();
+    parsed.forEach((p) => { const name = String(objs[p.row - 2].part || '').trim().slice(0, 80) || C.SECTIONS[p.q.section] || 'Phần chung'; if (!groups.has(name)) groups.set(name, []); groups.get(name).push(p.q); });
+    const out = await tx(async () => {
+      const sections = []; let i = 0;
+      for (const [name, qs] of groups) {
+        const qids = []; for (const q of qs) qids.push(await insertQuestion({ ...q, level, catalog: kindE, difficulty: q.difficulty || diff }, req.user.id, status));
+        sections.push({ key: 's' + (++i), name, question_ids: qids });
+      }
+      const r = await db.prepare('INSERT INTO exams(title,exam_type,exam_kind,difficulty,level,duration_min,description,sections,scoring,status,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        .run(title, 'CUSTOM', kindE, diff, level, meta.minutes, '', JSON.stringify(sections), JSON.stringify(meta.scoring), status, req.user.id, now(), now());
+      return { exam_id: Number(r.lastInsertRowid), imported: parsed.length, parts: sections.length };
+    });
+    return res.json({ ok: true, ...out, status });
+  }
   const ids = await tx(async () => { const a = []; for (const p of parsed) a.push(await insertQuestion(p.q, req.user.id)); return a; });
   res.json({ ok: true, imported: ids.length, ids, mcq: parsed.filter((p) => p.q.kind === 'mcq').length, essay: parsed.filter((p) => p.q.kind === 'essay').length });
 }));
@@ -739,7 +765,7 @@ router.post('/grading/:id', A.requireRole('admin', 'editor', 'teacher'), wrap(as
 const ROLES_ALL = ['learner', 'teacher', 'editor', 'reviewer', 'admin'];
 router.get('/users', A.requireRole('admin'), wrap(async (req, res) => {
   const q = String(req.query.q || '').toLowerCase();
-  const rows = (await db.prepare("SELECT id,email,name,role,locked,plan,created_at,last_login,(pass_hash<>'') AS has_password,(google_sub IS NOT NULL) AS google FROM users ORDER BY id DESC").all()).filter((u) => !q || (u.email + u.name).toLowerCase().includes(q));
+  const rows = (await db.prepare("SELECT id,email,name,role,locked,plan,created_at,last_login,(pass_hash<>'') AS has_password,exam_kind,(google_sub IS NOT NULL) AS google FROM users ORDER BY id DESC").all()).filter((u) => !q || (u.email + u.name).toLowerCase().includes(q));
   res.json(rows);
 }));
 router.patch('/users/:id', A.requireRole('admin'), wrap(async (req, res) => {
@@ -750,7 +776,8 @@ router.patch('/users/:id', A.requireRole('admin'), wrap(async (req, res) => {
   const role = ROLES_ALL.includes(req.body?.role) ? req.body.role : u.role;
   const plan = ['free', 'pro'].includes(req.body?.plan) ? req.body.plan : u.plan;
   const locked = req.body && 'locked' in req.body ? (req.body.locked ? 1 : 0) : u.locked;
-  (await db.prepare('UPDATE users SET role=?, plan=?, locked=? WHERE id=?').run(role, plan, locked, id));
+  const kind = req.body && 'exam_kind' in req.body ? (C.EXAM_KINDS[req.body.exam_kind] ? req.body.exam_kind : '') : (u.exam_kind || '');   // chuyển kỳ thi: bài làm của kỳ thi cũ bị ẩn, không bị xóa
+  (await db.prepare('UPDATE users SET role=?, plan=?, locked=?, exam_kind=? WHERE id=?').run(role, plan, locked, kind, id));
   res.json({ ok: true });
 }));
 
@@ -762,10 +789,11 @@ router.post('/users', A.requireRole('admin'), wrap(async (req, res) => {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(em)) return bad(res, 'Email không hợp lệ.');
   if (await db.prepare('SELECT 1 FROM users WHERE email=?').get(em)) return bad(res, 'Email này đã có tài khoản.', 409);
   const role = ROLES_ALL.includes(b.role) ? b.role : 'learner';
+  const kind = C.EXAM_KINDS[b.exam_kind] ? b.exam_kind : '';
   const pw = String(b.password || '');
   if (pw) { const pp = A.passwordProblem(pw, em); if (pp) return bad(res, pp); }
-  const r = await db.prepare('INSERT INTO users(email,name,pass_hash,role,created_at) VALUES(?,?,?,?,?)')
-    .run(em, String(b.name || '').trim().slice(0, 60) || em.split('@')[0], pw ? A.hashPassword(pw) : '', role, now());
+  const r = await db.prepare('INSERT INTO users(email,name,pass_hash,role,exam_kind,created_at) VALUES(?,?,?,?,?,?)')
+    .run(em, String(b.name || '').trim().slice(0, 60) || em.split('@')[0], pw ? A.hashPassword(pw) : '', role, kind, now());
   // Không đặt mật khẩu: tạo link (hạn 7 ngày) để người dùng tự đặt mật khẩu lần đầu
   const link = pw ? null : await Acc.makeResetLink(req, r.lastInsertRowid, 24 * 7, req.user.id);
   res.json({ id: r.lastInsertRowid, link });

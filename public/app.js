@@ -8,6 +8,8 @@ const ETYPES = { short: 'Trả lời ngắn', fix: 'Tìm và sửa lỗi sai', j
 const DIFFS = ['Chưa xếp mức', 'Cơ bản', 'Vừa', 'Khó vừa', 'Khó', 'Rất khó'];
 const EXAM_KINDS = { chuyen: 'Thi chuyên', jlpt: 'JLPT', bjt: 'BJT', eju: 'EJU' };
 const MCQ_ONLY = ['jlpt', 'bjt'];
+// kỳ thi của học viên (rỗng: nhân sự hoặc học viên cũ chưa chọn, thấy tất cả)
+const myKind = () => (S.user && S.user.role === 'learner' && EXAM_KINDS[S.user.exam_kind] ? S.user.exam_kind : '');
 // Giống lib/content.js: dịch sang tiếng Việt đếm theo từ, viết tiếng Nhật đếm theo chữ (không tính khoảng trắng)
 const lenUnit = (etype) => (etype === 'ja_vi' ? 'words' : 'chars');
 const countLen = (t, unit) => (unit === 'words' ? (String(t || '').match(/\S+/g) || []).length : [...String(t || '').replace(/\s/g, '')].length);
@@ -128,21 +130,25 @@ async function render() {
   }
   shell(path, {}); $('#view').innerHTML = `<div class="empty"><h2>Không tìm thấy trang</h2><a class="btn" href="#/">Về trang chủ</a></div>`;
 }
+const ROLE_NAME = { admin: 'Quản trị viên', editor: 'Biên tập viên', reviewer: 'Người duyệt', teacher: 'Giảng viên' };
 function shell(path, opts) {
   const links = [['/', 'Trang chủ'], ['/lop', 'Lớp học'], ['/de', 'Kho đề'], ['/luyen', 'Luyện tập'], ['/khoa-hoc', 'Khóa học'], ['/ngu-phap', 'Ngữ pháp'], ['/doi-song', 'Đời sống'], ['/chep-chinh-ta', 'Chép chính tả'], ['/the', 'Flashcard'], ['/thong-ke', 'Thống kê']];
   const isStaff = S.user && ['admin', 'editor', 'reviewer', 'teacher'].includes(S.user.role);
   const focus = opts.focus;   // làm bài: giao diện gọn
   const on = (p) => (p === '/' ? path === '/' : path.startsWith(p));
+  const adminMode = isStaff && path.startsWith('/quan-tri');   // màn quản trị riêng: không có menu học viên
+  document.body.classList.toggle('admin-mode', adminMode);
   $('#app').innerHTML = `
   <header class="top"><div class="top-in">
-    <a class="brand" href="#/"><i></i><span>Luyện đề tiếng Nhật</span></a>
-    ${focus ? '' : `<nav class="main" aria-label="Điều hướng chính">${links.map(([p, t]) => `<a href="#${p}" class="${on(p) ? 'on' : ''}">${t}</a>`).join('')}${isStaff ? `<a href="#/quan-tri" class="${path.startsWith('/quan-tri') ? 'on' : ''}">Quản trị</a>` : ''}</nav>`}
+    ${adminMode ? `<a class="brand" href="#/quan-tri"><i></i><span>Quản trị</span></a><span class="chip adm-badge">${esc(ROLE_NAME[S.user.role] || '')}</span>` : `<a class="brand" href="#/"><i></i><span>Luyện đề tiếng Nhật</span></a>`}
+    ${focus || adminMode ? '' : `<nav class="main" aria-label="Điều hướng chính">${links.map(([p, t]) => `<a href="#${p}" class="${on(p) ? 'on' : ''}">${t}</a>`).join('')}${isStaff ? `<a href="#/quan-tri" class="${path.startsWith('/quan-tri') ? 'on' : ''}">Quản trị</a>` : ''}</nav>`}
     <div class="top-r">
-      ${focus ? '' : `<form id="sf" class="row" style="gap:4px"><input id="sq" type="search" placeholder="Tìm đề, bài học…" aria-label="Tìm kiếm" style="width:150px;min-height:36px;padding:5px 10px"></form>`}
+      ${adminMode ? '<a class="btn sm" href="#/" id="adm-exit" title="Về giao diện học viên">⎋ Thoát quản trị</a>' : ''}
+      ${focus || adminMode ? '' : `<form id="sf" class="row" style="gap:4px"><input id="sq" type="search" placeholder="Tìm đề, bài học…" aria-label="Tìm kiếm" style="width:150px;min-height:36px;padding:5px 10px"></form>`}
       ${S.user ? `<details class="umenu"><summary class="btn sm ghost" aria-label="Tài khoản"><span class="avatar">${esc((S.user.name || '?').trim().charAt(0).toUpperCase())}</span><span class="uname">${esc(S.user.name.split(' (')[0].slice(0, 14))}</span> ▾</summary>
         <div class="menu" role="menu"><div class="small muted" style="padding:6px 12px">${esc(S.user.email)}</div>
           <a href="#/cai-dat" role="menuitem">Cài đặt tài khoản</a><a href="#/lich-su" role="menuitem">Lịch sử làm bài</a><a href="#/thong-ke" role="menuitem">Thống kê của tôi</a><a href="#/bao-loi" role="menuitem">Báo lỗi của tôi</a>
-          ${isStaff ? '<a href="#/quan-tri" role="menuitem">Trang quản trị</a>' : ''}<button class="ghost" id="u-out" role="menuitem">Đăng xuất</button></div></details>`
+          ${isStaff ? (adminMode ? '<a href="#/" role="menuitem">Thoát quản trị</a>' : '<a href="#/quan-tri" role="menuitem">Vào trang quản trị</a>') : ''}<button class="ghost" id="u-out" role="menuitem">Đăng xuất</button></div></details>`
         : `<a class="btn sm ghost" href="#/dang-ky">Đăng ký</a><a class="btn sm primary" href="#/dang-nhap">Đăng nhập</a>`}
     </div></div></header>
   <main id="view"><div class="empty">Đang tải…</div></main>`;
@@ -211,9 +217,9 @@ const examCard = (e) => `<a class="card" href="#/de/${e.id}"><div class="row bet
   <h3 class="mt">${esc(e.title)}</h3><div class="row">${e.sections.map((s) => `<span class="chip ${s.key === 'listening' ? 'verm' : ''}">${esc(SECTIONS[s.key] || s.name)} (${s.count})</span>`).join('')}</div></a>`;
 route(/^\/de$/, async () => {
   const q = S.query;
-  let cat = EXAM_KINDS[q.loai] ? q.loai : '';
+  let cat = myKind() || (EXAM_KINDS[q.loai] ? q.loai : '');
   view(`<h1>Kho đề</h1>
-  <div class="tabs mb" role="tablist" id="cat-tabs">${[['', 'Tất cả'], ...Object.entries(EXAM_KINDS)].map(([k, v]) => `<button class="tab ${cat === k ? 'on' : ''}" role="tab" aria-selected="${cat === k}" data-cat="${k}">${v}</button>`).join('')}</div>
+  ${myKind() ? `<p class="muted">Kỳ thi của bạn: <b>${EXAM_KINDS[myKind()]}</b>. Muốn chuyển sang kỳ thi khác, hãy nhờ quản trị viên.</p>` : ''}<div class="tabs mb" role="tablist" id="cat-tabs" ${myKind() ? 'style="display:none"' : ''}>${[['', 'Tất cả'], ...Object.entries(EXAM_KINDS)].map(([k, v]) => `<button class="tab ${cat === k ? 'on' : ''}" role="tab" aria-selected="${cat === k}" data-cat="${k}">${v}</button>`).join('')}</div>
   <div class="card flat"><div class="field-row">
     <div><label for="f-lv">Cấp độ</label><select id="f-lv"><option value="">Tất cả</option>${['N5', 'N4', 'N3', 'N2', 'N1'].map((l) => `<option>${l}</option>`).join('')}</select></div>
     <div><label for="f-diff">Mức độ</label><select id="f-diff"><option value="">Tất cả</option>${DIFFS.slice(1).map((d, i) => `<option value="${i + 1}">${d}</option>`).join('')}</select></div>
@@ -255,7 +261,7 @@ route(/^\/luyen$/, async () => {
   <div class="card"><div class="field-row">
     <div><label for="p-lv">Cấp độ</label><select id="p-lv"><option value="">Tất cả</option>${levels.map((l) => `<option>${l}</option>`).join('')}</select></div>
     <div><label for="p-sec">Phần thi</label><select id="p-sec"><option value="">Tất cả</option>${Object.entries(SECTIONS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
-    <div><label for="p-cat">Danh mục</label><select id="p-cat"><option value="">Tất cả</option>${Object.entries(EXAM_KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+    <div ${myKind() ? 'style="display:none"' : ''}><label for="p-cat">Danh mục</label><select id="p-cat"><option value="">Tất cả</option>${Object.entries(EXAM_KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
     <div><label for="p-df">Mức độ</label><select id="p-df"><option value="">Tất cả</option>${DIFFS.slice(1).map((d, i) => `<option value="${i + 1}">${d}</option>`).join('')}</select></div>
     <div><label for="p-qt">Dạng câu</label><select id="p-qt"></select></div>
     <div><label for="p-n">Số câu</label><select id="p-n">${[5, 10, 15, 20].map((n) => `<option ${n === 10 ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
@@ -706,6 +712,8 @@ route(/^\/dang-nhap$/, () => {
 route(/^\/dang-ky$/, () => {
   if (S.user) return nav('/');
   view(`<div class="card auth"><h2>Tạo tài khoản</h2><form id="rf" novalidate><label for="n">Tên hiển thị</label><input id="n" required maxlength="60" autocomplete="name"><label for="e">Email</label><input id="e" type="email" required autocomplete="email">
+    <label for="k">Kỳ thi bạn đang ôn</label><select id="k" required><option value="">Chọn kỳ thi…</option>${Object.entries(EXAM_KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+    <div class="small muted">Bạn chỉ thấy đề của kỳ thi này. Muốn chuyển kỳ thi sau này, hãy nhờ quản trị viên.</div>
     ${pwField('p', 'Mật khẩu (ít nhất 8 ký tự, có chữ và số)', 'new-password')}<div id="ps" class="small"></div>
     ${pwField('p2', 'Nhập lại mật khẩu', 'new-password')}
     <input name="website" id="hp" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
@@ -716,10 +724,11 @@ route(/^\/dang-ky$/, () => {
     const em = $('#e').value.trim(), pw = $('#p').value;
     if (!$('#n').value.trim()) return showErr('Nhập tên hiển thị.');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(em)) return showErr('Email không hợp lệ.');
+    if (!$('#k').value) return showErr('Hãy chọn kỳ thi bạn đang ôn.');
     if (pwProblem(pw)) return showErr('Mật khẩu: ' + pwProblem(pw));
     if (pw !== $('#p2').value) return showErr('Hai lần nhập mật khẩu không khớp.');
     const btn = e.submitter; btn.disabled = true;
-    try { S.user = await api('POST', '/auth/register', { name: $('#n').value, email: em, password: pw, website: $('#hp').value }); applySettings(); nav(/^\/lop\/vao/.test(decodeURIComponent(S.query.next || '')) ? decodeURIComponent(S.query.next) : S.query.next ? '/cai-dat?moi=1&next=' + encodeURIComponent(S.query.next) : '/cai-dat?moi=1'); }
+    try { S.user = await api('POST', '/auth/register', { name: $('#n').value, email: em, exam_kind: $('#k').value, password: pw, website: $('#hp').value }); applySettings(); nav(/^\/lop\/vao/.test(decodeURIComponent(S.query.next || '')) ? decodeURIComponent(S.query.next) : S.query.next ? '/cai-dat?moi=1&next=' + encodeURIComponent(S.query.next) : '/cai-dat?moi=1'); }
     catch (er) { showErr(er); } finally { btn.disabled = false; } };
 });
 route(/^\/quen-mat-khau$/, async () => {
@@ -754,7 +763,7 @@ route(/^\/cai-dat$/, async () => {
   <div class="card mt"><h3>Hiển thị</h3><div class="row"><label class="inline"><input type="checkbox" id="s-f" ${S.settings.furigana === false ? '' : 'checked'}> Furigana</label><label class="inline"><input type="checkbox" id="s-v" ${S.settings.translation === false ? '' : 'checked'}> Bản dịch tiếng Việt</label>
     <select id="s-fs" aria-label="Cỡ chữ" style="width:auto">${[['s', 'Chữ nhỏ'], ['m', 'Chữ vừa'], ['l', 'Chữ lớn'], ['xl', 'Chữ rất lớn']].map(([v, t]) => `<option value="${v}" ${(S.settings.fontSize || 'm') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
   <div class="card mt"><h3>Tài khoản</h3><form id="nf" class="row" style="align-items:flex-end"><div style="flex:1;min-width:200px"><label for="nm">Tên hiển thị</label><input id="nm" maxlength="60" required value="${esc(u.name)}"></div><button>Lưu tên</button></form>
-    <p class="muted mt">Email: <b>${esc(u.email)}</b></p>
+    <p class="muted mt">Email: <b>${esc(u.email)}</b></p>${u.role === 'learner' ? `<p class="muted">Kỳ thi: <b>${u.exam_kind && EXAM_KINDS[u.exam_kind] ? EXAM_KINDS[u.exam_kind] : 'chưa chọn (xem tất cả)'}</b>. Muốn chuyển kỳ thi, hãy nhờ quản trị viên.</p>` : ''}
     <div class="row"><a class="btn" href="#/bao-loi">Báo lỗi của tôi</a><button id="lo">Đăng xuất</button><button id="loa" title="Dùng khi bạn đăng nhập ở máy lạ hoặc nghi bị lộ mật khẩu">Đăng xuất mọi thiết bị</button>${u.role === 'learner' ? '<button class="danger" id="del">Xóa tài khoản và dữ liệu</button>' : ''}</div></div>
   <div class="card mt"><h3>${u.has_password ? 'Đổi mật khẩu' : 'Đặt mật khẩu'}</h3>${u.has_password ? '' : '<p class="small muted">Tài khoản chưa có mật khẩu. Đặt mật khẩu để đăng nhập bằng email.</p>'}<form id="pf" novalidate style="max-width:420px">
     ${u.has_password ? pwField('pc', 'Mật khẩu hiện tại', 'current-password') : ''}${pwField('pn', 'Mật khẩu mới', 'new-password')}<div id="ps" class="small"></div>${pwField('pn2', 'Nhập lại mật khẩu mới', 'new-password')}

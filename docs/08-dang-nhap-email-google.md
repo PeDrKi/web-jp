@@ -3,7 +3,7 @@
 Đăng nhập bằng Google đã được bỏ (2026-11-28). Tài khoản từng đăng nhập bằng Google mà chưa có mật khẩu thì dùng "Quên mật khẩu?" (hoặc quản trị viên cấp link đặt lại mật khẩu) để đặt mật khẩu.
 
 ## Có sẵn, không cần cấu hình
-- **Đăng ký** bằng email và mật khẩu. Mật khẩu cần ít nhất 8 ký tự, có cả chữ và số. Người dùng phải nhập lại mật khẩu, có nút Hiện/Ẩn và thanh báo độ mạnh. Có ô bẫy chống bot, và mỗi địa chỉ IP được tạo tối đa 50 tài khoản/giờ.
+- **Đăng ký** bằng email, mật khẩu và chọn kỳ thi đang ôn (xem docs/11). Mật khẩu cần ít nhất 8 ký tự, có cả chữ và số. Người dùng phải nhập lại mật khẩu, có nút Hiện/Ẩn và thanh báo độ mạnh. Có ô bẫy chống bot, và mỗi địa chỉ IP được tạo tối đa 50 tài khoản/giờ.
 - **Đăng nhập** có ô "Ghi nhớ đăng nhập": bỏ tích thì phiên chỉ giữ 1 ngày, mặc định là 30 ngày. Sai 8 lần trong 10 phút thì bị tạm chặn. Sau khi đăng nhập, giảng viên, biên tập viên và quản trị viên được đưa thẳng vào trang Quản trị.
 - **Cài đặt → Tài khoản**: đổi tên hiển thị, đổi mật khẩu (các thiết bị khác tự bị đăng xuất), và nút **Đăng xuất mọi thiết bị**.
 - **Quản trị → Người dùng** (chỉ quản trị viên):

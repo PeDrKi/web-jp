@@ -36,8 +36,8 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++
   console.log('Tài khoản');
   let r = await call('u', 'POST', '/auth/register', { email: 'bad', password: '12345678' }); ok(r.s === 400, 'email sai bị từ chối');
   r = await call('u', 'POST', '/auth/register', { email: 'a@b.vn', password: '123' }); ok(r.s === 400, 'mật khẩu ngắn bị từ chối');
-  r = await call('u', 'POST', '/auth/register', { email: 'a@b.vn', password: 'matkhau123', name: 'An' }); ok(r.s === 200 && r.d.role === 'learner', 'đăng ký thành công');
-  r = await call('u', 'POST', '/auth/register', { email: 'a@b.vn', password: 'matkhau123' }); ok(r.s === 409, 'email trùng bị chặn');
+  r = await call('u', 'POST', '/auth/register', { exam_kind: 'jlpt', email: 'a@b.vn', password: 'matkhau123', name: 'An' }); ok(r.s === 200 && r.d.role === 'learner', 'đăng ký thành công');
+  r = await call('u', 'POST', '/auth/register', { exam_kind: 'jlpt', email: 'a@b.vn', password: 'matkhau123' }); ok(r.s === 409, 'email trùng bị chặn');
   r = await call('u', 'PATCH', '/me', { goal: { type: 'both', level: 'N5', deadline: '2027-03-01' } }); ok(r.d.goal.level === 'N5', 'lưu mục tiêu');
   r = await call('anon', 'GET', '/dashboard'); ok(r.s === 401, 'chưa đăng nhập không vào được dashboard');
 
@@ -130,7 +130,7 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++
   console.log('Quản trị: soạn câu, quy trình duyệt, phiên bản');
   await call('ed', 'POST', '/auth/login', { email: 'bientap@nihongo.local', password: 'Editor@12345' });
   await call('rv', 'POST', '/auth/login', { email: 'duyet@nihongo.local', password: 'Review@12345' });
-  const newQ = { level: 'N5', section: 'grammar', qtype: 'Trợ từ', stem: 'わたしは パン＿＿ たべます。', options: ['を', 'が', 'で', 'へ'], answer: 0, explanation: 'を đánh dấu tân ngữ.', tags: { grammar: 'を(目的語)' } };
+  const newQ = { catalog: 'jlpt', level: 'N5', section: 'grammar', qtype: 'Trợ từ', stem: 'わたしは パン＿＿ たべます。', options: ['を', 'が', 'で', 'へ'], answer: 0, explanation: 'を đánh dấu tân ngữ.', tags: { grammar: 'を(目的語)' } };
   r = await call('ed', 'POST', '/admin/questions', { ...newQ, options: ['を', 'を', 'で', 'へ'] }); ok(r.s === 422, 'đáp án trùng bị từ chối');
   r = await call('ed', 'POST', '/admin/questions', { ...newQ, explanation: '' }); ok(r.s === 422, 'thiếu giải thích bị từ chối');
   r = await call('ed', 'POST', '/admin/questions', newQ); const nq = r.d.id; ok(r.s === 200, 'biên tập viên soạn câu mới (nháp)');
@@ -189,7 +189,7 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++
   r = await call('u', 'GET', '/me'); ok(r.d === null, 'tài khoản bị khóa mất phiên đăng nhập ngay');
 
   console.log('Ngữ pháp / chép chính tả / khóa học');
-  await call('u3', 'POST', '/auth/register', { email: 'e@f.vn', password: 'matkhau123' });
+  await call('u3', 'POST', '/auth/register', { exam_kind: 'jlpt', email: 'e@f.vn', password: 'matkhau123' });
   r = await call('u3', 'GET', '/grammar?level=N3'); ok(r.d.length >= 8 && r.d.every((g) => g.level === 'N3'), 'thư viện ngữ pháp lọc theo cấp độ');
   r = await call('u3', 'GET', '/grammar/item?tag=' + encodeURIComponent('で(手段)')); ok(r.d.examples.length >= 3 && r.d.question_count >= 1 && r.d.lessons.length >= 1, 'mẫu ngữ pháp có ví dụ, câu đề và bài đời sống liên quan');
   r = await call('u3', 'GET', '/dictation/sets/1'); ok(r.d.lines.length === 7 && r.d.lines[2].tts.includes('千二百円'), 'bộ chép chính tả lấy từ hội thoại bài học');
@@ -306,9 +306,9 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++
   r = await call('u3', 'POST', '/attempts', { practice: { retry: ra.id } }); ok(r.s === 404, 'không làm lại được bài của người khác');
 
   console.log('Đăng ký / đăng nhập / mật khẩu');
-  r = await call('a1', 'POST', '/auth/register', { email: 'm@n.vn', password: 'chiconchu', name: 'M' }); ok(r.s === 400 && /chữ và số/.test(r.d.error), 'mật khẩu không có số bị từ chối');
+  r = await call('a1', 'POST', '/auth/register', { exam_kind: 'jlpt', email: 'm@n.vn', password: 'chiconchu', name: 'M' }); ok(r.s === 400 && /chữ và số/.test(r.d.error), 'mật khẩu không có số bị từ chối');
   r = await call('a1', 'POST', '/auth/register', { email: 'm@n.vn', password: 'matkhau123', website: 'spam.com' }); ok(r.s === 400, 'bot điền ô bẫy bị chặn');
-  r = await call('a1', 'POST', '/auth/register', { email: 'M@N.vn ', password: 'matkhau123', name: 'Minh' }); ok(r.s === 200 && r.d.email === 'm@n.vn' && r.d.has_password, 'đăng ký, email chuẩn hóa chữ thường');
+  r = await call('a1', 'POST', '/auth/register', { exam_kind: 'jlpt', email: 'M@N.vn ', password: 'matkhau123', name: 'Minh' }); ok(r.s === 200 && r.d.email === 'm@n.vn' && r.d.has_password, 'đăng ký, email chuẩn hóa chữ thường');
   r = await call('a2', 'POST', '/auth/login', { email: 'm@n.vn', password: 'matkhau123' }); ok(r.s === 200, 'đăng nhập ở thiết bị thứ hai');
   r = await call('a1', 'POST', '/me/password', { current: 'sai12345', password: 'moimoi456' }); ok(r.s === 403, 'đổi mật khẩu: sai mật khẩu hiện tại bị từ chối');
   r = await call('a1', 'POST', '/me/password', { current: 'matkhau123', password: 'moimoi456' }); ok(r.s === 200, 'đổi mật khẩu thành công');
@@ -446,6 +446,36 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++
   r = await call('gv', 'POST', '/admin/import/questions', 'Loại,Cấp độ,Phần thi,Câu hỏi,Đáp án mẫu,Mức độ,Dạng tự luận,Giới hạn chữ\ntự luận,N3,writing,作文を書きなさい。,Gợi ý,Rất khó,Viết văn,400\n', { 'content-type': 'text/csv' });
   r = await call('gv', 'GET', `/admin/questions/${r.d.ids?.[0]}`); ok(r.d.etype === 'composition' && r.d.difficulty === 5 && r.d.max_len === 400, 'nhập Excel/CSV với cột mức độ, dạng tự luận, giới hạn chữ');
 
+  const xcsv = 'kind,level,section,part,stem,option1,option2,answer,explanation\nmcq,N4,vocab,問題1,Câu A,a,b,1,gt\nmcq,N4,vocab,問題1,Câu B,a,b,2,gt\nmcq,N4,grammar,,Câu C,a,b,1,gt\n';
+  const xh = { 'content-type': 'text/csv' };
+  r = await call('gv', 'POST', '/admin/import/questions?exam=1&level=N4&title=', xcsv, xh); ok(r.s === 400, 'tạo đề từ file: thiếu tên đề bị từ chối');
+  r = await call('gv', 'POST', '/admin/import/questions?exam=1&level=N4&title=' + encodeURIComponent('Đề từ Excel') + '&exam_kind=jlpt&minutes=30&difficulty=2', xcsv, xh);
+  ok(r.s === 200 && r.d.imported === 3 && r.d.parts === 2 && r.d.status === 'published', 'tạo đề từ file Excel/CSV, nhóm theo cột part rồi section');
+  const xex = r.d.exam_id; r = await call('hv', 'GET', '/exams?exam_kind=jlpt'); const xe = r.d.find((e) => e.id === xex); ok(xe && xe.question_count === 3 && xe.difficulty === 2, 'học viên thấy đề JLPT vừa tạo từ file');
+  r = await call('gv', 'POST', '/admin/import/questions?exam=1&level=N4&title=x&exam_kind=bjt', xcsv + 'essay,N4,writing,,Viết,,,,\n', xh); ok(r.s === 422, 'đề BJT từ file không nhận câu tự luận');
+
+  console.log('Tách học viên theo kỳ thi');
+  r = await call('kx', 'POST', '/auth/register', { email: 'kx@x.vn', password: 'matkhau123' }); ok(r.s === 400 && /kỳ thi/.test(r.d.error), 'đăng ký bắt buộc chọn kỳ thi');
+  r = await call('kx', 'POST', '/auth/register', { email: 'kx@x.vn', password: 'matkhau123', exam_kind: 'abc' }); ok(r.s === 400, 'kỳ thi không hợp lệ bị từ chối');
+  r = await call('kx', 'POST', '/auth/register', { email: 'kx@x.vn', password: 'matkhau123', exam_kind: 'jlpt' }); const kxId = r.d.id; ok(r.s === 200 && r.d.exam_kind === 'jlpt', 'đăng ký chọn kỳ thi JLPT');
+  r = await call('kx', 'GET', '/exams'); ok(r.d.length > 0 && r.d.every((e) => e.exam_kind === 'jlpt') && !r.d.some((e) => e.id === lex), 'học viên JLPT chỉ thấy đề JLPT');
+  r = await call('kx', 'GET', '/exams?exam_kind=chuyen'); ok(r.d.every((e) => e.exam_kind === 'jlpt'), 'không lọc ra đề kỳ thi khác được');
+  r = await call('kx', 'POST', '/attempts', { exam_id: lex, mode: 'practice' }); ok(r.s === 403, 'không mở được đề của kỳ thi khác');
+  r = await call('kx', 'GET', '/search?q=' + encodeURIComponent('Đề dịch N4')); ok(!r.d.exams.some((e) => e.id === lex), 'tìm kiếm không ra đề kỳ thi khác');
+  r = await call('kx', 'GET', '/practice/options'); ok(r.d.length > 0 && r.d.every((o) => o.catalog === 'jlpt'), 'luyện tập chỉ có câu của kỳ thi mình');
+  r = await call('kx', 'POST', '/attempts', { practice: { catalog: 'chuyen', count: 5 } }); ok(r.s === 200 && r.d.questions.every((q) => q.id !== lq), 'luyện tập bị ép về kỳ thi của mình');
+  const jl = (await call('kx', 'GET', '/exams')).d[0]; r = await call('kx', 'POST', '/attempts', { exam_id: jl.id, mode: 'practice' }); const kxA = r.d.id; ok(r.s === 200, 'làm đề của kỳ thi mình');
+  r = await call('kx', 'GET', '/attempts'); ok(r.d.some((a) => a.id === kxA), 'lịch sử có bài vừa làm');
+  r = await call('adm', 'PATCH', `/admin/users/${kxId}`, { exam_kind: 'chuyen' }); ok(r.s === 200, 'quản trị viên chuyển sang Thi chuyên');
+  r = await call('kx', 'GET', '/me'); ok(r.d.exam_kind === 'chuyen', 'tài khoản đã chuyển kỳ thi');
+  r = await call('kx', 'GET', '/attempts'); ok(!r.d.some((a) => a.id === kxA), 'sau khi chuyển, bài làm kỳ thi cũ bị ẩn');
+  r = await call('kx', 'GET', `/attempts/${kxA}`); ok(r.s === 404, 'không mở được bài làm kỳ thi cũ');
+  r = await call('kx', 'GET', '/stats'); ok(!r.d.history.some((h) => h.id === kxA), 'thống kê không tính kỳ thi cũ');
+  r = await call('kx', 'GET', '/exams'); ok(r.d.length > 0 && r.d.every((e) => e.exam_kind === 'chuyen'), 'giờ chỉ thấy đề Thi chuyên');
+  r = await call('adm', 'PATCH', `/admin/users/${kxId}`, { exam_kind: 'jlpt' }); r = await call('kx', 'GET', '/attempts'); ok(r.d.some((a) => a.id === kxA), 'chuyển về thì bài làm cũ hiện lại (không bị xóa)');
+  r = await call('hv', 'GET', '/exams'); ok(new Set(r.d.map((e) => e.exam_kind)).size > 1, 'học viên cũ chưa chọn kỳ thi vẫn thấy tất cả');
+  r = await call('adm', 'POST', '/admin/users', { email: 'kz@x.vn', password: 'matkhau123', role: 'learner', exam_kind: 'eju' }); r = await call('adm', 'GET', '/admin/users?q=kz@x'); ok(r.d[0]?.exam_kind === 'eju', 'quản trị viên tạo học viên với kỳ thi');
+
   console.log('Thay đề mẫu');
   r = await call('gv', 'GET', '/admin/sample'); ok(r.s === 403, 'chỉ quản trị viên được thay đề mẫu');
   r = await call('adm', 'GET', '/admin/sample'); ok(r.s === 200 && r.d.old.length === 8 && r.d.has_new === false, 'liệt kê 8 đề cài sẵn');
@@ -462,7 +492,7 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++
   r = await call('adm', 'POST', '/admin/sample/replace'); ok(r.d.deleted_exams === 0 && r.d.created === null, 'bấm lại không làm gì thêm');
 
   console.log('Quyền riêng tư');
-  r = await call('u2', 'POST', '/auth/register', { email: 'c@d.vn', password: 'matkhau123' });
+  r = await call('u2', 'POST', '/auth/register', { exam_kind: 'jlpt', email: 'c@d.vn', password: 'matkhau123' });
   r = await call('u2', 'DELETE', '/me'); ok(r.s === 200, 'người dùng tự xóa tài khoản + dữ liệu');
   r = await call('u2', 'POST', '/auth/login', { email: 'c@d.vn', password: 'matkhau123' }); ok(r.s === 401, 'tài khoản đã xóa không đăng nhập lại được');
   for (let i = 0; i < 9; i++) await call('x', 'POST', '/auth/login', { email: 'zz@zz.vn', password: 'sai' });

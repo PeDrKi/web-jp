@@ -4,13 +4,14 @@ const crypto = require('crypto');
 const { db, j, tx } = require('../lib/db');
 const A = require('../lib/auth');
 const Mail = require('../lib/mail');
+const C = require('../lib/content');
 const router = express.Router();
 const now = () => Date.now();
 const wrap = (fn) => async (req, res) => { try { await fn(req, res); } catch (e) { console.error(e); if (!res.headersSent) res.status(500).json({ error: 'Lỗi máy chủ.' }); } };
 const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
 const DUMMY = A.hashPassword(crypto.randomBytes(8).toString('hex'));   // so sánh giả khi email không tồn tại, để thời gian phản hồi như nhau
 
-const userOut = (u) => ({ id: u.id, email: u.email, name: u.name, role: u.role, goal: j(u.goal, {}), settings: j(u.settings, {}), has_password: !!u.pass_hash });
+const userOut = (u) => ({ id: u.id, email: u.email, name: u.name, role: u.role, goal: j(u.goal, {}), settings: j(u.settings, {}), has_password: !!u.pass_hash, exam_kind: u.exam_kind || '' });
 const normEmail = (e) => String(e || '').trim().toLowerCase();
 const validEmail = (e) => /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(e) && e.length <= 160;
 const baseUrl = (req) => (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
@@ -30,6 +31,8 @@ router.get('/auth/config', (_req, res) => res.json({ email_reset: Mail.enabled }
 
 router.post('/auth/register', wrap(async (req, res) => {
   const { password, name, website } = req.body || {};
+  const kind = String(req.body?.exam_kind || '');
+  if (!C.EXAM_KINDS[kind]) return bad(res, 'Hãy chọn kỳ thi bạn đang ôn (Thi chuyên, JLPT, BJT hoặc EJU).');
   if (website) return bad(res, 'Không đăng ký được.');   // ô bẫy chống bot (người dùng không thấy ô này)
   const lim = A.limiter('reg|' + req.ip, 50, 3600e3);
   if (lim.blocked) return bad(res, 'Bạn đã tạo quá nhiều tài khoản. Vui lòng thử lại sau.', 429);
@@ -38,7 +41,7 @@ router.post('/auth/register', wrap(async (req, res) => {
   const pp = A.passwordProblem(password, em); if (pp) return bad(res, pp);
   const nm = String(name || '').trim().slice(0, 60) || em.split('@')[0];
   if ((await db.prepare('SELECT 1 FROM users WHERE email=?').get(em))) return bad(res, 'Email này đã được đăng ký. Hãy đăng nhập hoặc dùng "Quên mật khẩu".', 409);
-  const r = await db.prepare('INSERT INTO users(email,name,pass_hash,created_at) VALUES(?,?,?,?)').run(em, nm, A.hashPassword(String(password)), now());
+  const r = await db.prepare('INSERT INTO users(email,name,pass_hash,exam_kind,created_at) VALUES(?,?,?,?,?)').run(em, nm, A.hashPassword(String(password)), kind, now());
   lim.hit();
   const u = await db.prepare('SELECT * FROM users WHERE id=?').get(r.lastInsertRowid);
   await signIn(res, u);

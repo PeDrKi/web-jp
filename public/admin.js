@@ -21,22 +21,32 @@ const stChip = (s) => `<span class="chip ${s === 'published' ? 'ok' : s === 'pen
 const can = { edit: () => ['admin', 'editor', 'teacher'].includes(S.user.role), review: () => ['admin', 'reviewer'].includes(S.user.role), admin: () => S.user.role === 'admin',
   grade: () => ['admin', 'editor', 'teacher'].includes(S.user.role) };
 
+// Menu quản trị theo nhóm chức năng; mỗi mục: [đường dẫn, tên, ai thấy]
+const ADMIN_MENU = [
+  ['', [['', 'Tổng quan']]],
+  ['Đề và câu hỏi', [['de', 'Đề thi'], ['cau-hoi', 'Ngân hàng câu hỏi'], ['nhap', 'Tải đề Excel/CSV'], ['tai-de', 'Tải đề PDF/Word'], ['media', 'Kho audio/ảnh']]],
+  ['Lớp và chấm bài', [['lop', 'Lớp học', 'class'], ['cham-bai', 'Chấm tự luận']]],
+  ['Học liệu', [['bai-hoc', 'Bài đời sống', 'staff'], ['ngu-phap', 'Ngữ pháp', 'staff'], ['khoa-hoc', 'Khóa học', 'staff']]],
+  ['Phản hồi', [['bao-loi', 'Báo lỗi'], ['binh-luan', 'Bình luận', 'staff'], ['thong-ke', 'Báo cáo câu hỏi', 'staff']]],
+  ['Hệ thống', [['nguoi-dung', 'Người dùng', 'admin']]],
+];
+const seesMenu = (who) => !who || (who === 'admin' ? can.admin() : who === 'class' ? isTeacher() || can.admin() : !isTeacher());
 function adminShell(active, html) {
-  const items = isTeacher()
-    ? [['', 'Tổng quan'], ['lop', 'Lớp học'], ['cau-hoi', 'Ngân hàng câu hỏi'], ['tai-de', 'Tải đề PDF/Word'], ['nhap', 'Tải đề lên (Excel/CSV)'], ['de', 'Đề thi'], ['cham-bai', 'Chấm tự luận'], ['bao-loi', 'Báo lỗi'], ['media', 'Kho audio/ảnh']]
-    : [['', 'Tổng quan'], ...(can.admin() ? [['lop', 'Lớp học']] : []), ['cau-hoi', 'Ngân hàng câu hỏi'], ['tai-de', 'Tải đề PDF/Word'], ['nhap', 'Nhập hàng loạt'], ['de', 'Đề thi'], ['cham-bai', 'Chấm tự luận'], ['bai-hoc', 'Bài đời sống'], ['ngu-phap', 'Ngữ pháp'], ['khoa-hoc', 'Khóa học'], ['bao-loi', 'Báo lỗi'], ['binh-luan', 'Bình luận'], ['thong-ke', 'Báo cáo câu hỏi'], ['media', 'Kho audio/ảnh'], ...(can.admin() ? [['nguoi-dung', 'Người dùng']] : [])];
-  view(`<div class="admin-wrap"><nav class="admin-nav card flat" aria-label="Quản trị">${items.map(([k, t]) => `<a href="#/quan-tri${k ? '/' + k : ''}" class="${k === active ? 'on' : ''}">${t}</a>`).join('')}<div class="small muted" style="padding:8px 12px">Vai trò: ${ROLE[S.user.role]}</div></nav><div id="ad">${html}</div></div>`);
+  const groups = ADMIN_MENU.map(([g, its]) => [g, its.filter((x) => seesMenu(x[2]))]).filter(([, its]) => its.length);
+  view(`<div class="admin-wrap"><nav class="admin-nav card flat" aria-label="Quản trị">${groups.map(([g, its]) => `${g ? `<div class="grp">${g}</div>` : ''}${its.map(([k, t]) => `<a href="#/quan-tri${k ? '/' + k : ''}" class="${k === active ? 'on' : ''}">${t}</a>`).join('')}`).join('')}</nav><div id="ad">${html}</div></div>`);
 }
 const ST = { staff: true };
 
 route(/^\/quan-tri$/, async () => {
   const o = await api('GET', '/admin/overview');
   const box = (t, v, link) => `<a class="card" href="#/quan-tri/${link}"><div class="muted small">${t}</div><div class="stat">${v}</div></a>`;
-  adminShell('', `<h1>Tổng quan</h1><div class="grid g3">
-    ${box('Câu hỏi chờ duyệt', o.questions.pending, 'cau-hoi?status=pending')}${box('Câu hỏi nháp', o.questions.draft, 'cau-hoi?status=draft')}${box('Câu hỏi đã đăng', o.questions.published, 'cau-hoi?status=published')}
-    ${box('Đề đã đăng / chờ duyệt', `${o.exams.published} / ${o.exams.pending}`, 'de')}${box('Bài đời sống đã đăng / chờ', `${o.lessons.published} / ${o.lessons.pending}`, 'bai-hoc')}${box('Báo lỗi chưa xử lý', o.reports_open, 'bao-loi')}
-    <div class="card"><div class="muted small">Người dùng</div><div class="stat">${o.users}</div></div><div class="card"><div class="muted small">Lượt nộp bài</div><div class="stat">${o.attempts}</div></div>
-    ${box('Ngân hàng: trắc nghiệm / tự luận', `${o.bank.mcq} / ${o.bank.essay}`, 'cau-hoi')}${box('Bài tự luận chờ chấm', o.grading_pending, 'cham-bai')}</div>
+  const act = (href, t, cls = '') => `<a class="btn ${cls}" href="#/quan-tri/${href}">${t}</a>`;
+  const sec = (t, inner) => `<h2 class="adm-h">${t}</h2><div class="grid g3">${inner}</div>`;
+  adminShell('', `<h1>Tổng quan</h1>
+    <div class="card flat mt"><div class="small muted mb">Thao tác nhanh</div><div class="row" style="flex-wrap:wrap">${act('nhap', '⇪ Tạo đề từ Excel/CSV', 'primary')}${act('tai-de', '⇪ Tải đề PDF/Word')}${act('cau-hoi/moi', '＋ Câu trắc nghiệm')}${act('cau-hoi/moi?kind=essay', '＋ Câu tự luận')}${act('cham-bai', 'Chấm tự luận')}${can.admin() ? act('nguoi-dung', 'Người dùng') : ''}</div></div>
+    ${sec('Việc cần xử lý', `${box('Bài tự luận chờ chấm', o.grading_pending, 'cham-bai')}${box('Câu hỏi chờ duyệt', o.questions.pending, 'cau-hoi?status=pending')}${box('Báo lỗi chưa xử lý', o.reports_open, 'bao-loi')}`)}
+    ${sec('Nội dung', `${box('Đề đã đăng / chờ duyệt', `${o.exams.published} / ${o.exams.pending}`, 'de')}${box('Câu hỏi đã đăng / nháp', `${o.questions.published} / ${o.questions.draft}`, 'cau-hoi?status=published')}${box('Ngân hàng: trắc nghiệm / tự luận', `${o.bank.mcq} / ${o.bank.essay}`, 'cau-hoi')}${isTeacher() ? '' : box('Bài đời sống đã đăng / chờ', `${o.lessons.published} / ${o.lessons.pending}`, 'bai-hoc')}`)}
+    ${sec('Người dùng và hoạt động', `${can.admin() ? box('Người dùng', o.users, 'nguoi-dung') : `<div class="card"><div class="muted small">Người dùng</div><div class="stat">${o.users}</div></div>`}<div class="card"><div class="muted small">Lượt nộp bài</div><div class="stat">${o.attempts}</div></div>`)}
     ${isTeacher() ? `<div class="alert info mt"><b>Dành cho giảng viên:</b> thêm từng câu (trắc nghiệm hoặc tự luận) ở <a href="#/quan-tri/cau-hoi/moi">Ngân hàng câu hỏi</a>, hoặc <a href="#/quan-tri/nhap">tải cả bộ đề từ Excel/CSV</a>. Giảng viên tự đăng câu hỏi và đề của mình, rồi chấm phần tự luận ở <a href="#/quan-tri/cham-bai">Chấm tự luận</a>.</div>` : ''}
     <div class="alert info mt">Quy trình nội dung: <b>Nháp → Chờ duyệt → Đã đăng → Đã gỡ</b>. Biên tập viên soạn và gửi duyệt; người duyệt (hoặc quản trị viên) đăng. Chỉ nội dung đã đăng mới đến tay người học.</div><div id="smp"></div>`);
   if (!can.admin()) return;
@@ -87,7 +97,7 @@ async function questionEditor(id) {
       <div><label>Phần thi</label><select name="section">${Object.entries(SECTIONS).map(([k, v]) => `<option value="${k}" ${Q.section === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       <div><label>Điểm tối đa</label><input name="points" type="number" min="1" max="100" value="${Q.points || 1}"></div>
       <div><label>Mức độ</label><select name="difficulty">${DIFFS.map((d, i) => `<option value="${i}" ${(Q.difficulty || 0) === i ? 'selected' : ''}>${d}</option>`).join('')}</select></div>
-      <div><label>Danh mục</label><select name="catalog"><option value="">Chưa xếp</option>${Object.entries(EXAM_KINDS).map(([k, t]) => `<option value="${k}" ${Q.catalog === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div><label>Danh mục</label><select name="catalog"><option value="">Chưa xếp (học viên đã chọn kỳ thi sẽ không thấy)</option>${Object.entries(EXAM_KINDS).map(([k, t]) => `<option value="${k}" ${Q.catalog === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <div><label>Dạng câu</label><input name="qtype" value="${esc(Q.qtype)}" placeholder="VD: Trợ từ" list="qtypes"><datalist id="qtypes">${['Cách đọc Kanji', 'Chọn từ phù hợp', 'Trợ từ', 'Dạng て', 'Hội thoại', 'Đọc hiểu', 'Nghe hội thoại', 'Dịch Việt → Nhật', 'Dịch Nhật → Việt', 'Viết câu', 'Viết đoạn văn', 'Điền từ'].map((t) => `<option>${t}</option>`).join('')}</datalist></div></div>
     <label>Đoạn văn / ngữ cảnh (đọc hiểu, không bắt buộc)</label><textarea name="passage" rows="3">${esc(Q.passage)}</textarea>
     <label>Nội dung câu hỏi</label><textarea name="stem" rows="3" required>${esc(Q.stem)}</textarea>
@@ -160,8 +170,8 @@ route(/^\/quan-tri\/cau-hoi\/(\d+)$/, (id) => questionEditor(Number(id)), ST);
 
 /* ---- Nhập hàng loạt (AD-02) ---- */
 route(/^\/quan-tri\/nhap$/, async () => {
-  adminShell('nhap', `<h1>Tải đề lên ngân hàng câu hỏi</h1>
-  <div class="card"><p>Tải file <b>Excel (.xlsx)</b> hoặc <b>CSV</b> theo mẫu. Một file có thể chứa cả câu <b>trắc nghiệm</b> và <b>tự luận</b>. Hệ thống kiểm tra từng dòng: <b>nếu có dòng lỗi thì không nhập câu nào</b>, và báo rõ dòng nào sai. Các câu nhập vào ở trạng thái <b>Nháp</b>${isTeacher() ? ', bạn mở từng câu hoặc chọn “Đăng tất cả” bên dưới để đưa vào ngân hàng' : ''}.</p>
+  adminShell('nhap', `<h1>Tải đề lên (Excel/CSV)</h1>
+  <div class="card"><p>Tải file <b>Excel (.xlsx)</b> hoặc <b>CSV</b> theo mẫu. Một file có thể chứa cả câu <b>trắc nghiệm</b> và <b>tự luận</b>. Hệ thống kiểm tra từng dòng: <b>nếu có dòng lỗi thì không nhập câu nào</b>, và báo rõ dòng nào sai. Nếu chỉ nhập câu (không tạo đề), các câu ở trạng thái <b>Nháp</b>${isTeacher() ? ', bạn mở từng câu hoặc chọn “Đăng tất cả” bên dưới để đưa vào ngân hàng' : ''}.</p>
     <div class="row"><a class="btn primary" href="/api/admin/import/template.xlsx">Tải file mẫu Excel (có hướng dẫn)</a><a class="btn" href="/api/admin/import/template.csv">Tải file mẫu CSV</a></div>
     <details class="mt"><summary><b>Các cột trong file</b></summary><div class="tw"><table class="small">
       <tr><th>Cột</th><th>Trắc nghiệm</th><th>Tự luận</th></tr>
@@ -174,14 +184,27 @@ route(/^\/quan-tri\/nhap$/, async () => {
       <tr><td><span class="kbd">points</span></td><td colspan="2">Điểm tối đa của câu (mặc định 1)</td></tr>
       <tr><td><span class="kbd">grammar, kanji, situation, audio_script</span></td><td colspan="2">Không bắt buộc. audio_script: <span class="kbd">M:lời|F:lời</span></td></tr></table></div>
       <p class="small muted">Tên cột tiếng Việt cũng được: “Loại câu”, “Câu hỏi”, “Đáp án 1”…, “Đáp án đúng”, “Giải thích”, “Đáp án mẫu”, “Điểm”. File Word chưa được hỗ trợ - hãy dán sang Excel theo mẫu.</p></details>
-    ${can.edit() ? `<input type="file" id="imp" accept=".csv,.xlsx" class="mt"><div id="imp-out" class="mt"></div>` : '<div class="alert">Bạn không có quyền nhập.</div>'}</div>`);
+    ${can.edit() ? `<label class="inline mt"><input type="checkbox" id="xe" checked> Tạo luôn đề thi từ các dòng trong file (bỏ tích: chỉ nhập câu vào ngân hàng)</label>
+    <div id="xbox" class="card flat mt"><div class="field-row"><div style="flex:2"><label for="xt">Tên đề</label><input id="xt" maxlength="150" placeholder="Ví dụ: Đề thi N4 số 1"></div>
+      <div><label for="xl">Cấp độ</label><select id="xl">${['N5', 'N4', 'N3', 'N2', 'N1'].map((l) => `<option>${l}</option>`).join('')}</select></div>
+      <div><label for="xm">Thời gian (phút)</label><input id="xm" type="number" min="5" max="600" value="60"></div></div>
+      <div class="field-row"><div><label for="xk">Danh mục</label><select id="xk"><option value="">Tự chọn theo câu hỏi</option>${Object.entries(EXAM_KINDS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
+      <div><label for="xd">Mức độ</label><select id="xd">${DIFFS.map((d, i) => `<option value="${i}">${d}</option>`).join('')}</select></div>
+      <div><label for="xs">Thang điểm</label><select id="xs"><option value="10">10</option><option value="100">100</option></select></div></div>
+      <label class="inline mt"><input type="checkbox" id="xp" checked> Đăng đề ngay (bỏ tích: lưu nháp)</label>
+      <p class="small muted">Các dòng cùng cột <span class="kbd">part</span> (nhóm câu) nằm chung một phần của đề. Bỏ trống cột này thì nhóm theo <span class="kbd">section</span>.</p></div>
+    <input type="file" id="imp" accept=".csv,.xlsx" class="mt"><div id="imp-out" class="mt"></div>` : '<div class="alert">Bạn không có quyền nhập.</div>'}</div>`);
   const inp = $('#imp'); if (!inp) return;
+  $('#xe').onchange = () => { $('#xbox').hidden = !$('#xe').checked; };
   inp.onchange = async () => {
     const file = inp.files[0]; if (!file) return; const out = $('#imp-out'); out.innerHTML = 'Đang xử lý…';
     try {
       const isX = /\.xlsx$/i.test(file.name);
       const body = isX ? await file.arrayBuffer() : await file.text();
-      const r = await api('POST', '/admin/import/questions', { 'content-type': isX ? 'application/octet-stream' : 'text/csv' }, body);
+      const asExam = $('#xe').checked;
+      const qs = asExam ? '?' + new URLSearchParams({ exam: '1', title: $('#xt').value, level: $('#xl').value, minutes: $('#xm').value, exam_kind: $('#xk').value, difficulty: $('#xd').value, scale: $('#xs').value, publish: $('#xp').checked ? '1' : '0' }) : '';
+      const r = await api('POST', '/admin/import/questions' + qs, { 'content-type': isX ? 'application/octet-stream' : 'text/csv' }, body);
+      if (r.exam_id) { out.innerHTML = `<div class="alert ok">Đã tạo đề gồm <b>${r.imported}</b> câu, ${r.parts} phần${r.status === 'published' ? ', đã đăng' : r.status === 'pending' ? ', chờ duyệt' : ', đang ở dạng nháp'}. <a href="#/quan-tri/de/${r.exam_id}">Mở đề để xem hoặc chỉnh</a></div>`; inp.value = ''; return; }
       out.innerHTML = `<div class="alert ok">Đã nhập <b>${r.imported}</b> câu (${r.mcq} trắc nghiệm, ${r.essay} tự luận), trạng thái Nháp. <a href="#/quan-tri/cau-hoi?status=draft&mine=1">Xem các câu vừa nhập</a>
         ${isTeacher() ? '<div class="row mt"><button class="accent sm" id="pub-all">Đăng tất cả vào ngân hàng</button></div>' : ''}</div>`;
       const pa = $('#pub-all'); if (pa) pa.onclick = async () => {
@@ -368,13 +391,16 @@ route(/^\/quan-tri\/nguoi-dung$/, async () => {
   const q = S.query.q || ''; const list = await api('GET', '/admin/users?q=' + encodeURIComponent(q));
   adminShell('nguoi-dung', `<div class="row between"><h1>Người dùng (${list.length})</h1><button class="accent" id="new-u">+ Tạo tài khoản</button></div>
   <form class="row mb" id="uf"><input name="q" type="search" placeholder="Tìm email / tên" value="${esc(q)}" style="max-width:320px"><button>Tìm</button></form>
-  <div class="card tw"><table><tr><th>Người dùng</th><th>Vai trò</th><th>Đăng nhập gần nhất</th><th>Thao tác</th></tr>${list.map((u) => `<tr><td>${esc(u.name)}<div class="small muted">${esc(u.email)}${!u.has_password ? ' · <span class="bad-text">chưa đặt mật khẩu</span>' : ''}</div></td>
+  <p class="small muted">Học viên có kỳ thi chỉ thấy đề, câu luyện tập và bài làm của kỳ thi đó. Khi chuyển kỳ thi, bài làm của kỳ thi cũ bị ẩn (không bị xóa) và hiện lại nếu chuyển về.</p>
+  <div class="card tw"><table><tr><th>Người dùng</th><th>Vai trò</th><th>Kỳ thi</th><th>Đăng nhập gần nhất</th><th>Thao tác</th></tr>${list.map((u) => `<tr><td>${esc(u.name)}<div class="small muted">${esc(u.email)}${!u.has_password ? ' · <span class="bad-text">chưa đặt mật khẩu</span>' : ''}</div></td>
     <td><select data-role="${u.id}" ${u.id === S.user.id ? 'disabled' : ''}>${Object.entries(ROLE).map(([k, t]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
+    <td>${u.role === 'learner' ? `<select data-kind="${u.id}" aria-label="Kỳ thi"><option value="">Chưa chọn (thấy tất cả)</option>${Object.entries(EXAM_KINDS).map(([k, t]) => `<option value="${k}" ${u.exam_kind === k ? 'selected' : ''}>${t}</option>`).join('')}</select>` : '<span class="muted">-</span>'}</td>
     <td class="small">${u.last_login ? fmtDate(u.last_login) : '<span class="muted">chưa</span>'}</td>
     <td><div class="row" style="gap:6px">${u.id === S.user.id ? '<span class="small muted">(bạn)</span>' : `<button class="sm" data-reset="${u.id}" ${u.locked ? 'disabled' : ''}>Link đặt lại mật khẩu</button><button class="sm ghost" data-out="${u.id}">Đăng xuất mọi nơi</button><button class="sm ${u.locked ? 'accent' : 'danger'}" data-lock="${u.id}" data-v="${u.locked ? 0 : 1}">${u.locked ? 'Mở khóa' : 'Khóa'}</button>`}</div></td></tr>`).join('')}</table></div>`);
   $('#uf').onsubmit = (e) => { e.preventDefault(); nav('/quan-tri/nguoi-dung?q=' + encodeURIComponent(e.target.q.value)); };
   const patch = (id, b) => api('PATCH', `/admin/users/${id}`, b).then(() => toast('Đã cập nhật.')).catch((e) => toast(e.message, true));
   $$('[data-role]').forEach((s) => s.onchange = () => patch(s.dataset.role, { role: s.value }));
+  $$('[data-kind]').forEach((s) => s.onchange = () => patch(s.dataset.kind, { exam_kind: s.value }));
   $$('[data-lock]').forEach((b) => b.onclick = async () => { await patch(b.dataset.lock, { locked: b.dataset.v === '1' }); render(); });
   $$('[data-out]').forEach((b) => b.onclick = async () => { try { await api('POST', `/admin/users/${b.dataset.out}/logout-all`); toast('Đã đăng xuất người dùng này trên mọi thiết bị.'); } catch (e) { toast(e.message, true); } });
   // Hiện link để quản trị viên sao chép, gửi cho người dùng qua Zalo/Messenger/email
@@ -386,12 +412,13 @@ route(/^\/quan-tri\/nguoi-dung$/, async () => {
   $$('[data-reset]').forEach((b) => b.onclick = async () => { try { const r = await api('POST', `/admin/users/${b.dataset.reset}/reset-link`); showLink('Link đặt lại mật khẩu', r.link, `Gửi link này cho người dùng. Link dùng được một lần, hết hạn sau ${r.hours} giờ.`); } catch (e) { toast(e.message, true); } });
   $('#new-u').onclick = () => modal(`<h3>Tạo tài khoản</h3><form id="cf" novalidate><label for="cu-n">Họ tên</label><input id="cu-n" maxlength="60"><label for="cu-e">Email</label><input id="cu-e" type="email" required>
     <label for="cu-r">Vai trò</label><select id="cu-r">${Object.entries(ROLE).map(([k, t]) => `<option value="${k}" ${k === 'teacher' ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    <label for="cu-k">Kỳ thi (dành cho học viên)</label><select id="cu-k"><option value="">Chưa chọn (thấy tất cả)</option>${Object.entries(EXAM_KINDS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
     <label for="cu-p">Mật khẩu (để trống: hệ thống tạo link để người dùng tự đặt)</label><input id="cu-p" type="text" autocomplete="off" maxlength="128">
     <div id="cerr" class="alert bad mt" hidden></div><div class="row mt"><button class="primary">Tạo</button><button type="button" id="cc">Hủy</button></div></form>`, () => {
     $('#cc').onclick = closeModal;
     $('#cf').onsubmit = async (e) => { e.preventDefault();
       try {
-        const r = await api('POST', '/admin/users', { name: $('#cu-n').value, email: $('#cu-e').value.trim(), role: $('#cu-r').value, password: $('#cu-p').value });
+        const r = await api('POST', '/admin/users', { name: $('#cu-n').value, email: $('#cu-e').value.trim(), role: $('#cu-r').value, exam_kind: $('#cu-k').value, password: $('#cu-p').value });
         if (r.link) showLink('Đã tạo tài khoản', r.link, 'Gửi link này cho người dùng để họ tự đặt mật khẩu lần đầu. Link hết hạn sau 7 ngày.');
         else { closeModal(); toast('Đã tạo tài khoản.'); render(); }
       } catch (er) { $('#cerr').hidden = false; $('#cerr').textContent = er.message; } }; });

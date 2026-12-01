@@ -240,3 +240,11 @@ a.tab{text-decoration:none;color:inherit;display:inline-block}
 .sgrp label{margin:0 0 2px;white-space:nowrap}.sgrp input,.sgrp select{margin:0;width:100%}
 .chip.diff{background:transparent;border:1px solid var(--line);color:var(--ink)}
 .chip.diff.d4,.chip.diff.d5{border-color:var(--vermilion);color:var(--vermilion)}
+/* Màn quản trị riêng */
+body.admin-mode header.top{border-top:4px solid var(--indigo)}
+body.admin-mode main,body.admin-mode .top-in{max-width:1280px}
+.adm-badge{font-size:.78rem}
+.admin-nav .grp{font-size:.74rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:12px 12px 2px}
+@media (max-width:860px){.admin-nav .grp{display:none}}
+.adm-h{font-size:1rem;margin:22px 0 8px;color:var(--muted)}
+@media (max-width:560px){#adm-exit{padding:6px 10px}.adm-badge{display:none}}

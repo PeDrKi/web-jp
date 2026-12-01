@@ -46,7 +46,8 @@ const examOut = (e) => {
     sections: secs.map((s) => ({ key: s.key, name: s.name, count: s.question_ids.length })), question_count: qids.length, doc: !!e.doc_url };
 };
 router.get('/exams', wrap(async (req, res) => {
-  const { exam_type, exam_kind, difficulty, level, section, q } = req.query;
+  const { exam_type, difficulty, level, section, q } = req.query;
+  const exam_kind = C.scopeKind(req.user) || req.query.exam_kind;
   let rows = (await db.prepare("SELECT * FROM exams WHERE status='published' ORDER BY level DESC, id").all()).map(examOut);
   if (exam_type) rows = rows.filter((e) => e.exam_type === exam_type);
   if (exam_kind) rows = rows.filter((e) => e.exam_kind === exam_kind);
@@ -59,20 +60,22 @@ router.get('/exams', wrap(async (req, res) => {
 router.get('/search', wrap(async (req, res) => {
   const q = C.normalize(req.query.q || '').trim();
   if (!q) return res.json({ exams: [], lessons: [] });
-  const exams = (await db.prepare("SELECT * FROM exams WHERE status='published'").all()).map(examOut)
+  const scope = C.scopeKind(req.user);
+  const exams = (await db.prepare("SELECT * FROM exams WHERE status='published'").all()).map(examOut).filter((e) => !scope || e.exam_kind === scope)
     .filter((e) => C.normalize(e.title + ' ' + e.description + ' ' + e.level).includes(q));
   const lessons = (await db.prepare("SELECT * FROM lessons WHERE status='published'").all()).filter((l) => {
     const hay = [l.title, l.situation, l.summary, ...j(l.vocab, []).flatMap((v) => [v.ja, v.reading, v.vi]),
       ...j(l.dialogue, []).flatMap((d) => [C.stripMarkup(d.ja), d.vi]), ...j(l.phrases, []).flatMap((p) => [C.stripMarkup(p.ja), p.vi])].join(' ');
     return C.normalize(hay).includes(q) || hay.includes(req.query.q);
   }).map((l) => ({ id: l.id, title: l.title, level: l.level, situation: l.situation, summary: l.summary }));
-  const qs = (await db.prepare("SELECT id,level,section,stem FROM questions WHERE status='published' AND is_sheet=0").all())
+  const qs = (await db.prepare(`SELECT id,level,section,stem FROM questions WHERE status='published' AND is_sheet=0 ${scope ? 'AND catalog=?' : ''}`).all(...(scope ? [scope] : [])))
     .filter((x) => C.normalize(C.stripMarkup(x.stem)).includes(q) || C.stripMarkup(x.stem).includes(req.query.q)).slice(0, 10)
     .map((x) => ({ id: x.id, level: x.level, section: x.section, stem: C.stripMarkup(x.stem).slice(0, 80) }));
   res.json({ exams, lessons, questions: qs });
 }));
 router.get('/practice/options', wrap(async (req, res) => {
-  const rows = (await db.prepare("SELECT catalog, level, section, qtype, difficulty, COUNT(*) n FROM questions WHERE status='published' AND is_sheet=0 GROUP BY catalog, level, section, qtype, difficulty").all());
+  const scope = C.scopeKind(req.user);
+  const rows = (await db.prepare(`SELECT catalog, level, section, qtype, difficulty, COUNT(*) n FROM questions WHERE status='published' AND is_sheet=0 ${scope ? 'AND catalog=?' : ''} GROUP BY catalog, level, section, qtype, difficulty`).all(...(scope ? [scope] : [])));
   res.json(rows);
 }));
 
@@ -112,7 +115,8 @@ async function attemptView(a, { reveal = false } = {}) {
     base.questions = snap.questions.map((q) => ({ ...C.publicQuestion(q), tts: q.audio_script, answer: q.answer, explanation: q.explanation, tags: q.tags, audio_script: q.audio_script,
       ...(q.kind === 'essay' ? { model_answer: q.model_answer, accepted: q.accepted } : {}) }));
     base.result = j(a.result, null);
-    base.recommend = a.status === 'submitted' ? (await C.recommend(a.user_id, a.level)) : [];
+    const owner = await db.prepare('SELECT role, exam_kind FROM users WHERE id=?').get(a.user_id);
+    base.recommend = a.status === 'submitted' ? (await C.recommend(a.user_id, a.level, C.scopeKind(owner))) : [];
     const ex = a.exam_id ? (await db.prepare('SELECT title, exam_type FROM exams WHERE id=?').get(a.exam_id)) : null;
     base.exam_title = ex?.title || null; base.exam_type = ex?.exam_type || null;
     const qids = base.questions.map((q) => q.id);
@@ -127,15 +131,18 @@ async function attemptView(a, { reveal = false } = {}) {
   }
   return base;
 }
+// học viên đã chọn kỳ thi không thấy bài làm của kỳ thi khác (bài giảng viên giao cho lớp thì vẫn thấy)
+const seesAttempt = (u, a) => { const s = C.scopeKind(u); return !s || a.exam_kind === s || !!a.assignment_id; };
 const ownAttempt = async (req, res) => {
   const a = (await db.prepare('SELECT * FROM attempts WHERE id=? AND user_id=?').get(Number(req.params.id), req.user.id));
-  if (!a) { bad(res, 'Không tìm thấy bài làm.', 404); return null; }
+  if (!a || !seesAttempt(req.user, a)) { bad(res, 'Không tìm thấy bài làm.', 404); return null; }
   return a;
 };
 
 router.post('/attempts', A.requireUser, wrap(async (req, res) => {
   let { exam_id, mode, practice } = req.body || {};
-  let questions, title, level, deadline = null, scoring = null, examVersion = null, sections = [], assignment = null, docUrl = '';
+  let questions, title, level, deadline = null, scoring = null, examVersion = null, sections = [], assignment = null, docUrl = '', attKind = '';
+  const scope = C.scopeKind(req.user);
   if (req.body?.assignment_id) {   // bài giảng viên giao cho lớp
     assignment = await db.prepare('SELECT s.* FROM assignments s JOIN class_members m ON m.class_id=s.class_id JOIN classes c ON c.id=s.class_id WHERE s.id=? AND m.user_id=? AND c.archived=0').get(Number(req.body.assignment_id), req.user.id);
     if (!assignment) return bad(res, 'Không tìm thấy bài được giao.', 404);
@@ -149,6 +156,8 @@ router.post('/attempts', A.requireUser, wrap(async (req, res) => {
   if (exam_id) {
     const e = (await db.prepare("SELECT * FROM exams WHERE id=? AND status='published'").get(Number(exam_id)));
     if (!e) return bad(res, 'Không tìm thấy đề.', 404);
+    if (!assignment && scope && (e.exam_kind || 'jlpt') !== scope) return bad(res, 'Đề này không thuộc kỳ thi của bạn.', 403);
+    attKind = e.exam_kind || 'jlpt';
     const secs = j(e.sections, []);
     const only = Array.isArray(req.body.sections) && req.body.sections.length ? req.body.sections : null;  // FR-06 làm theo phần
     const useSecs = only ? secs.filter((s) => only.includes(s.key)) : secs;
@@ -162,7 +171,8 @@ router.post('/attempts', A.requireUser, wrap(async (req, res) => {
     if (mode === 'real') { if (only) return bad(res, 'Chế độ thi thật phải làm trọn bộ đề.'); deadline = now() + e.duration_min * 60e3; }
   } else if (practice && practice.retry) {   // làm lại các câu sai của một bài đã nộp
     const src = await db.prepare("SELECT * FROM attempts WHERE id=? AND user_id=? AND status='submitted'").get(Number(practice.retry), req.user.id);
-    if (!src) return bad(res, 'Không tìm thấy bài làm.', 404);
+    if (!src || !seesAttempt(req.user, src)) return bad(res, 'Không tìm thấy bài làm.', 404);
+    attKind = src.exam_kind || '';
     if (await answersLockedUntil(src)) return bad(res, 'Giảng viên chọn chỉ hiện đáp án sau hạn nộp, hãy đợi hết hạn.', 403);
     const sq = j(src.snapshot, {}).questions || [], items = j(src.result, {}).items || [];
     const ids = sq.filter((q, i) => !items[i]?.ok && q.kind !== 'essay').map((q) => q.id);
@@ -176,24 +186,26 @@ router.post('/attempts', A.requireUser, wrap(async (req, res) => {
     if (section) { where.push('section=?'); args.push(section); }
     if (qtype) { where.push('qtype=?'); args.push(qtype); }
     if (Number(difficulty)) { where.push('difficulty=?'); args.push(Number(difficulty)); }
-    if (C.EXAM_KINDS[catalog]) { where.push('catalog=?'); args.push(catalog); }
+    const cat = scope || (C.EXAM_KINDS[catalog] ? catalog : ''); attKind = cat;
+    if (cat) { where.push('catalog=?'); args.push(cat); }
     let rows = (await db.prepare(`SELECT * FROM questions WHERE ${where.join(' AND ')}`).all(...args));
     if (grammar) rows = rows.filter((r) => (j(r.tags, {}).grammar || []).includes(grammar));
     if (!rows.length) return bad(res, 'Chưa có câu hỏi phù hợp với lựa chọn của bạn.', 404);
     questions = shuffle(rows).slice(0, Math.min(Math.max(Number(count) || 10, 1), 50)).map((r) => shuffleOptions(C.rowToQuestion(r)));
-    title = `Luyện tập: ${[C.EXAM_KINDS[catalog], lv, Number(difficulty) ? C.DIFFS[Number(difficulty)] : '', section ? C.SECTIONS[section] : (grammar ? '' : 'Tất cả phần'), qtype, grammar].filter(Boolean).join(' · ')}`; level = lv || '';
+    title = `Luyện tập: ${[C.EXAM_KINDS[cat], lv, Number(difficulty) ? C.DIFFS[Number(difficulty)] : '', section ? C.SECTIONS[section] : (grammar ? '' : 'Tất cả phần'), qtype, grammar].filter(Boolean).join(' · ')}`; level = lv || '';
   } else return bad(res, 'Thiếu thông tin đề.');
   if (!questions.length) return bad(res, 'Đề chưa có câu hỏi đã duyệt.', 409);
   const kind = exam_id ? 'exam' : 'practice';
   const m = mode === 'real' && exam_id ? 'real' : 'practice';
-  const r = (await db.prepare(`INSERT INTO attempts(user_id,kind,exam_id,exam_version,mode,title,level,snapshot,started_at,deadline,assignment_id)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(req.user.id, kind, exam_id || null, examVersion, m, title, level,
-    JSON.stringify({ questions, sections, scoring, ...(docUrl ? { doc_url: docUrl } : {}) }), now(), deadline, assignment?.id || null));
+  const r = (await db.prepare(`INSERT INTO attempts(user_id,kind,exam_id,exam_version,mode,title,level,snapshot,started_at,deadline,assignment_id,exam_kind)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(req.user.id, kind, exam_id || null, examVersion, m, title, level,
+    JSON.stringify({ questions, sections, scoring, ...(docUrl ? { doc_url: docUrl } : {}) }), now(), deadline, assignment?.id || null, attKind));
   res.json((await attemptView((await db.prepare('SELECT * FROM attempts WHERE id=?').get(r.lastInsertRowid)))));
 }));
 
 router.get('/attempts', A.requireUser, wrap(async (req, res) => {
-  const rows = (await db.prepare('SELECT id,kind,exam_id,mode,title,level,started_at,submitted_at,status,result,deadline FROM attempts WHERE user_id=? ORDER BY started_at DESC LIMIT 100').all(req.user.id));
+  const s = C.scopeKind(req.user);
+  const rows = (await db.prepare(`SELECT id,kind,exam_id,mode,title,level,started_at,submitted_at,status,result,deadline FROM attempts WHERE user_id=? ${s ? 'AND (exam_kind=? OR assignment_id IS NOT NULL)' : ''} ORDER BY started_at DESC LIMIT 100`).all(...(s ? [req.user.id, s] : [req.user.id])));
   res.json(rows.map((r) => { const rs = j(r.result, null);
     return { id: r.id, kind: r.kind, exam_id: r.exam_id, mode: r.mode, title: r.title, level: r.level, started_at: r.started_at,
       submitted_at: r.submitted_at, status: r.status, deadline: r.deadline,
@@ -207,7 +219,7 @@ router.get('/attempts/:id', A.requireUser, wrap(async (req, res) => {
     if (!ok) a = null;
     else { const u = await db.prepare('SELECT name,email FROM users WHERE id=?').get(a.user_id); return res.json({ ...(await attemptView(a, { reveal: true })), review_of: u, answers_locked_until: null }); }
   }
-  if (!a) return bad(res, 'Không tìm thấy bài làm.', 404);
+  if (!a || !seesAttempt(req.user, a)) return bad(res, 'Không tìm thấy bài làm.', 404);
   res.json((await attemptView(a)));
 }));
 router.put('/attempts/:id/answers', A.requireUser, wrap(async (req, res) => {   // tự lưu mỗi lần chọn đáp án
@@ -268,16 +280,19 @@ router.delete('/attempts/:id', A.requireUser, wrap(async (req, res) => {
 
 // ---------------- Thống kê, lộ trình (FR-13, FR-14, FR-22) ----------------
 router.get('/stats', A.requireUser, wrap(async (req, res) => {
-  const st = (await C.tagStats(req.user.id));
+  const scope = C.scopeKind(req.user);
+  const st = (await C.tagStats(req.user.id, scope));
   const rate = (o) => Object.entries(o).map(([k, v]) => ({ key: k, ...v, rate: v.total ? v.correct / v.total : 0 })).sort((a, b) => a.rate - b.rate);
-  const hist = (await db.prepare("SELECT id,title,level,submitted_at,result FROM attempts WHERE user_id=? AND status='submitted' AND kind='exam' ORDER BY submitted_at").all(req.user.id))
+  const hist = (await db.prepare(`SELECT id,title,level,submitted_at,result FROM attempts WHERE user_id=? AND status='submitted' AND kind='exam' ${scope ? 'AND exam_kind=?' : ''} ORDER BY submitted_at`).all(...(scope ? [req.user.id, scope] : [req.user.id])))
     .map((r) => { const x = j(r.result, {}); return { id: r.id, title: r.title, level: r.level, at: r.submitted_at, pct: x.total ? Math.round((100 * x.correct) / x.total) : 0, score: x.score, maxScore: x.maxScore, passed: x.passed }; });
   const goal = j(req.user.goal, {});
   res.json({ sections: rate(st.sec), grammar: rate(st.gram), qtypes: rate(st.qt), kanji: rate(st.kanji), history: hist,
-    recommend: (await C.recommend(req.user.id, goal.level || '')) });
+    recommend: (await C.recommend(req.user.id, goal.level || '', scope)) });
 }));
 router.get('/dashboard', A.requireUser, wrap(async (req, res) => {
   const goal = j(req.user.goal, {});
+  const scope = C.scopeKind(req.user);
+  const kq = scope ? ' AND (exam_kind=? OR assignment_id IS NOT NULL)' : '', ka = scope ? [req.user.id, scope] : [req.user.id];
   const days = new Set();
   const ds = (t) => new Date(t + 7 * 3600e3).toISOString().slice(0, 10);   // ngày theo giờ Việt Nam
   for (const r of (await db.prepare("SELECT submitted_at t FROM attempts WHERE user_id=? AND status='submitted'").all(req.user.id))) days.add(ds(r.t));
@@ -287,19 +302,19 @@ router.get('/dashboard', A.requireUser, wrap(async (req, res) => {
   if (!days.has(d.toISOString().slice(0, 10))) d.setUTCDate(d.getUTCDate() - 1);
   while (days.has(d.toISOString().slice(0, 10))) { streak++; d.setUTCDate(d.getUTCDate() - 1); }
   const doneToday = days.has(ds(now()));
-  const inProgress = (await db.prepare("SELECT id,title,mode,started_at,kind FROM attempts WHERE user_id=? AND status='in_progress' ORDER BY started_at DESC LIMIT 3").all(req.user.id));
+  const inProgress = (await db.prepare(`SELECT id,title,mode,started_at,kind FROM attempts WHERE user_id=? AND status='in_progress'${kq} ORDER BY started_at DESC LIMIT 3`).all(...ka));
   const dueCards = (await db.prepare('SELECT COUNT(*) n FROM cards WHERE user_id=? AND due<=?').get(req.user.id, now())).n;
   const lv = goal.level || 'N5';
   const doneL = new Set((await db.prepare('SELECT lesson_id FROM lesson_progress WHERE user_id=?').all(req.user.id)).map((r) => r.lesson_id));
-  const doneE = new Set((await db.prepare("SELECT exam_id FROM attempts WHERE user_id=? AND status='submitted' AND exam_id IS NOT NULL").all(req.user.id)).map((r) => r.exam_id));
+  const doneE = new Set((await db.prepare(`SELECT exam_id FROM attempts WHERE user_id=? AND status='submitted' AND exam_id IS NOT NULL${kq}`).all(...ka)).map((r) => r.exam_id));
   const wantExam = goal.type !== 'life', wantLife = goal.type !== 'exam';
-  const exams = wantExam ? (await db.prepare("SELECT * FROM exams WHERE status='published' AND level=? ORDER BY id").all(lv)).map(examOut) : [];
+  const exams = wantExam ? (await db.prepare("SELECT * FROM exams WHERE status='published' AND level=? ORDER BY id").all(lv)).map(examOut).filter((e) => !scope || e.exam_kind === scope) : [];
   const lessons = wantLife ? (await db.prepare("SELECT id,title,level,situation,summary FROM lessons WHERE status='published' ORDER BY (level=?) DESC, level DESC, id").all(lv)) : [];
   let daysLeft = null;
   if (goal.deadline) daysLeft = Math.ceil((new Date(goal.deadline + 'T00:00:00+07:00') - Date.now()) / 864e5);
   const plan = [];
   const nextExam = exams.find((e) => !doneE.has(e.id)); const nextLesson = lessons.find((l) => !doneL.has(l.id));
-  const weak = (await C.recommend(req.user.id, lv));
+  const weak = (await C.recommend(req.user.id, lv, scope));
   const enr = (await db.prepare('SELECT c.* FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.user_id=? ORDER BY e.started_at DESC LIMIT 1').get(req.user.id));
   let course = null;
   if (enr) { const v = (await require('./extra').courseView(enr, req.user)); course = { id: v.id, title: v.title, done: v.done, total: v.total, behind: v.behind, day: v.day };

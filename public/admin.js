@@ -118,17 +118,23 @@ route(/^\/quan-tri$/, async () => {
 /* ---- Câu hỏi ---- */
 route(/^\/quan-tri\/cau-hoi$/, async () => {
   const q = S.query; const p = new URLSearchParams(q);
-  const r = await api('GET', '/admin/questions?' + p);
-  const sel = (id, opts, v) => `<select id="${id}" aria-label="${id}"><option value="">Tất cả</option>${opts.map(([k, t]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  const [r, qts, exams] = await Promise.all([api('GET', '/admin/questions?' + p), api('GET', '/admin/questions/qtypes'), api('GET', '/admin/exams')]);
+  const sel = (id, opts, v, all = 'Tất cả', label = id) => `<div><label for="${id}" class="small muted">${label}</label><select id="${id}"><option value="">${all}</option>${opts.map(([k, t]) => `<option value="${esc(k)}" ${v === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`;
+  const qtOpts = qts.filter((x) => !q.section || x.section === q.section).map((x) => [x.qtype, `${x.qtype} (${x.n})`]).filter((x, i, a) => a.findIndex((y) => y[0] === x[0]) === i);
+  const ex = exams.find((e) => String(e.id) === q.exam_id);
   adminShell('cau-hoi', `<div class="row between"><h1 style="margin:0">Ngân hàng câu hỏi (${r.total})</h1>${can.edit() ? '<div class="row"><a class="btn" href="#/quan-tri/nhap">⇪ Tải file đề</a><a class="btn" href="#/quan-tri/cau-hoi/moi?kind=essay">＋ Câu tự luận</a><a class="btn primary" href="#/quan-tri/cau-hoi/moi">＋ Câu trắc nghiệm</a></div>' : ''}</div>
-  <div class="card flat mt"><div class="field-row">${sel('a-kind', Object.entries(KINDS), q.kind)}${sel('a-st', Object.entries(STATUS), q.status)}${sel('a-lv', ['N5', 'N4', 'N3', 'N2', 'N1'].map((l) => [l, l]), q.level)}${sel('a-sec', Object.entries(SECTIONS), q.section)}<input id="a-q" type="search" placeholder="Tìm nội dung, thẻ, ID…" value="${esc(q.q || '')}"></div>
-    <label class="inline mt"><input type="checkbox" id="a-mine" ${q.mine ? 'checked' : ''}> Chỉ câu do tôi tạo</label></div>
-  <div class="card tw mt"><table><tr><th>ID</th><th>Câu hỏi</th><th>Loại</th><th>Phần</th><th>Thẻ</th><th>Người tạo</th><th>Trạng thái</th><th></th></tr>${r.items.map((x) => `<tr><td>${x.id}<div class="small muted">v${x.version}</div></td><td class="jp">${esc(plain(x.stem).slice(0, 70))}</td><td>${kindChip(x.kind)}${diffChip(x.difficulty)}${x.points > 1 ? `<div class="small muted">${x.points} điểm</div>` : ''}</td><td>${chipLevel(x.level)} <div class="small">${esc(SECTIONS[x.section])}</div></td><td class="small">${[...(x.tags.grammar || []), ...(x.tags.kanji || [])].map((t) => `<span class="chip">${esc(t)}</span>`).join(' ')}</td><td class="small">${esc(x.author || '')}</td><td>${stChip(x.status)}</td><td><a class="btn sm" href="#/quan-tri/cau-hoi/${x.id}">Mở</a></td></tr>`).join('') || '<tr><td colspan="8" class="empty">Không có câu hỏi.</td></tr>'}</table></div>
+  <div class="card flat mt"><div class="field-row">${sel('a-exam', [['none', '— Chưa thuộc bộ đề nào —'], ...exams.filter((e) => e.status !== 'removed').map((e) => [String(e.id), `${e.title} (${e.level})`])], q.exam_id, 'Tất cả câu', 'Bộ đề')}${sel('a-skill', Object.entries(SKILLS), q.skill, 'Tất cả', 'Dạng bài')}${sel('a-qt', qtOpts, q.qtype, 'Tất cả', 'Dạng câu')}</div>
+    <div class="field-row">${sel('a-cat', [...Object.entries(EXAM_KINDS), ['none', 'Chưa xếp kỳ thi']], q.catalog, 'Tất cả', 'Kỳ thi')}${sel('a-lv', ['N5', 'N4', 'N3', 'N2', 'N1'].map((l) => [l, l]), q.level, 'Tất cả', 'Cấp độ')}${sel('a-sec', Object.entries(SECTIONS), q.section, 'Tất cả', 'Phần thi')}${sel('a-kind', Object.entries(KINDS), q.kind, 'Tất cả', 'Loại câu')}${sel('a-st', Object.entries(STATUS), q.status, 'Tất cả', 'Trạng thái')}</div>
+    <div class="row mt" style="flex-wrap:wrap"><input id="a-q" type="search" placeholder="Tìm nội dung, thẻ, ID…" value="${esc(q.q || '')}" style="flex:1;min-width:200px"><label class="inline"><input type="checkbox" id="a-mine" ${q.mine ? 'checked' : ''}> Chỉ câu do tôi tạo</label>${Object.keys(q).some((k) => k !== 'page') ? '<a class="btn sm" href="#/quan-tri/cau-hoi">Bỏ lọc</a>' : ''}</div>
+    ${q.exam_id === 'none' ? '<div class="small muted mt">Đang xem các câu chưa nằm trong bộ đề nào. Đưa câu vào đề ở Quản trị → Đề thi → mở đề → Chọn câu hỏi.</div>' : ''}${ex ? `<div class="small muted mt">Đang xem các câu của đề <a href="#/quan-tri/de/${ex.id}">${esc(ex.title)}</a>, theo thứ tự trong đề.</div>` : ''}</div>
+  <div class="card tw mt"><table><tr><th>ID</th><th>Câu hỏi</th><th>Bộ đề</th><th>Loại</th><th>Phần</th><th>Thẻ</th><th>Người tạo</th><th>Trạng thái</th><th></th></tr>${r.items.map((x) => `<tr><td>${x.id}<div class="small muted">v${x.version}</div></td><td class="jp">${esc(plain(x.stem).slice(0, 70))}</td><td class="small">${examTags(x.exams)}</td><td>${kindChip(x.kind)}${diffChip(x.difficulty)}${x.points > 1 ? `<div class="small muted">${x.points} điểm</div>` : ''}</td><td>${chipLevel(x.level)} <div class="small">${esc(SECTIONS[x.section])}</div></td><td class="small">${[...(x.tags.grammar || []), ...(x.tags.kanji || [])].map((t) => `<span class="chip">${esc(t)}</span>`).join(' ')}</td><td class="small">${esc(x.author || '')}</td><td>${stChip(x.status)}</td><td><a class="btn sm" href="#/quan-tri/cau-hoi/${x.id}">Mở</a></td></tr>`).join('') || '<tr><td colspan="9" class="empty">Không có câu hỏi.</td></tr>'}</table></div>
   <div class="row mt">${r.page > 1 ? `<a class="btn sm" href="#/quan-tri/cau-hoi?${new URLSearchParams({ ...q, page: r.page - 1 })}">← Trước</a>` : ''}<span class="muted small">Trang ${r.page}/${Math.max(1, Math.ceil(r.total / r.per))}</span>${r.page * r.per < r.total ? `<a class="btn sm" href="#/quan-tri/cau-hoi?${new URLSearchParams({ ...q, page: r.page + 1 })}">Sau →</a>` : ''}</div>`);
-  const go = () => { const o = {}; for (const [k, id] of [['kind', 'a-kind'], ['status', 'a-st'], ['level', 'a-lv'], ['section', 'a-sec'], ['q', 'a-q']]) if ($('#' + id).value) o[k] = $('#' + id).value; if ($('#a-mine').checked) o.mine = '1'; nav('/quan-tri/cau-hoi?' + new URLSearchParams(o)); };
-  $$('#a-kind,#a-st,#a-lv,#a-sec,#a-mine').forEach((e) => e.onchange = go); $('#a-q').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  const F = [['exam_id', 'a-exam'], ['skill', 'a-skill'], ['qtype', 'a-qt'], ['catalog', 'a-cat'], ['kind', 'a-kind'], ['status', 'a-st'], ['level', 'a-lv'], ['section', 'a-sec'], ['q', 'a-q']];
+  const go = () => { const o = {}; for (const [k, id] of F) if ($('#' + id).value) o[k] = $('#' + id).value; if ($('#a-mine').checked) o.mine = '1'; nav('/quan-tri/cau-hoi?' + new URLSearchParams(o)); };
+  $$('#a-exam,#a-skill,#a-qt,#a-cat,#a-kind,#a-st,#a-lv,#a-sec,#a-mine').forEach((e) => e.onchange = go); $('#a-q').onkeydown = (e) => { if (e.key === 'Enter') go(); };
 }, ST);
 
+const examTags = (ex = []) => ex.length ? ex.map((e) => `<a class="chip" href="#/quan-tri/cau-hoi?exam_id=${e.id}">${esc(e.title)}</a>`).join(' ') : '<span class="chip warn">Chưa thuộc bộ đề nào</span>';
 const blankQ = () => ({ kind: 'mcq', model_answer: '', accepted: [], points: 1, level: 'N5', section: 'vocab', qtype: '', stem: '', passage: '', options: ['', '', '', ''], answer: 0, explanation: '', tags: { grammar: [], kanji: [], situation: [] }, audio_script: [], audio_url: '', image_url: '', status: 'draft', version: 0, versions: [] });
 async function questionEditor(id) {
   const Q = id ? await api('GET', `/admin/questions/${id}`) : { ...blankQ(), ...(S.query.kind === 'essay' ? { kind: 'essay', section: 'writing', options: [] } : {}) };
@@ -138,7 +144,7 @@ async function questionEditor(id) {
   const T = isTeacher();
   const scriptTxt = (Q.audio_script || []).map((l) => `${l.speaker}: ${l.text}`).join('\n');
   adminShell('cau-hoi', `<a class="small" href="#/quan-tri/cau-hoi">← Danh sách</a>
-  <div class="row between mt"><h1 style="margin:0">${id ? `Câu hỏi #${id} · v${Q.version}` : 'Câu hỏi mới'}</h1>${id ? stChip(Q.status) : ''}</div>
+  <div class="row between mt"><h1 style="margin:0">${id ? `Câu hỏi #${id} · v${Q.version}` : 'Câu hỏi mới'}</h1>${id ? stChip(Q.status) : ''}</div>${id ? `<div class="small mt">Bộ đề: ${examTags(Q.exams)}</div>` : ''}
   <div class="grid g2 mt" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))"><form id="qf" class="card">
     ${id && !mine ? `<div class="alert mb">Câu hỏi của ${esc(Q.author || 'người khác')} trong ngân hàng chung: bạn chỉ xem được và có thể dùng nó khi tạo đề.</div>` : ''}
     <label>Loại câu hỏi</label><div class="row mb" role="radiogroup">${Object.entries(KINDS).map(([k, t]) => `<label class="inline"><input type="radio" name="kind" value="${k}" ${(Q.kind || 'mcq') === k ? 'checked' : ''}> ${t}</label>`).join('')}</div>
@@ -234,7 +240,8 @@ route(/^\/quan-tri\/nhap$/, async () => {
       <tr><td><span class="kbd">etype</span>, <span class="kbd">max_len</span></td><td>-</td><td>Kiểu tự luận (Trả lời ngắn, Tìm và sửa lỗi sai, Dịch Nhật → Việt, Dịch Việt → Nhật, Viết văn) và giới hạn chữ</td></tr>
       <tr><td><span class="kbd">catalog</span></td><td colspan="2">Kỳ thi: chuyen / jlpt / bjt / eju. Nên điền: học viên chỉ luyện được câu thuộc kỳ thi của mình</td></tr>
       <tr><td><span class="kbd">difficulty</span>, <span class="kbd">part</span></td><td colspan="2">Mức độ 1-5 (hoặc Cơ bản… Rất khó); nhóm câu khi tạo đề</td></tr>
-      <tr><td><span class="kbd">grammar, kanji, situation, audio_script, audio_url</span></td><td colspan="2">Không bắt buộc. audio_script: <span class="kbd">M:lời|F:lời</span>; audio_url: link ở Kho audio/ảnh</td></tr></table></div>
+      <tr><td><span class="kbd">grammar, kanji, situation, audio_script</span></td><td colspan="2">Không bắt buộc. audio_script: <span class="kbd">M:lời|F:lời</span></td></tr>
+      <tr><td><span class="kbd">image_url, audio_url</span></td><td colspan="2">Hình ảnh / file nghe: link, hoặc <b>tên file</b> đã tải lên <a href="#/quan-tri/media">Kho audio/ảnh</a> (vd <span class="kbd">hinh1.png</span>). Với file .xlsx có thể <b>dán ảnh thẳng vào Excel</b>, đặt góc trên của ảnh nằm ở dòng của câu đó.</td></tr></table></div>
       <p class="small muted">File mẫu Excel có sẵn một dòng ví dụ cho mỗi dạng bài luyện tập (điền từ, sắp xếp, dịch hai chiều, tìm lỗi, từ vựng, ngữ pháp, đọc, nghe) và trang <b>DangBai</b> giải thích cách câu được xếp vào từng ô. Tên cột tiếng Việt cũng được: “Loại câu”, “Câu hỏi”, “Đáp án 1”…, “Đáp án đúng”, “Giải thích”, “Đáp án mẫu”, “Điểm”, “Kỳ thi”. Đề dạng Word/PDF thì dùng mục <a href="#/quan-tri/tai-de">Tải đề PDF/Word</a>.</p></details>
     ${can.edit() ? `<label class="inline mt"><input type="checkbox" id="xe" checked> Tạo luôn đề thi từ các dòng trong file (bỏ tích: chỉ nhập câu vào ngân hàng)</label>
     <div id="xbox" class="card flat mt"><div class="field-row"><div style="flex:2"><label for="xt">Tên đề</label><input id="xt" maxlength="150" placeholder="Ví dụ: Đề thi N4 số 1"></div>
@@ -287,7 +294,7 @@ const CUSTOM_PRESETS = {
 route(/^\/quan-tri\/de$/, async () => {
   const list = await api('GET', '/admin/exams');
   adminShell('de', `<div class="row between"><h1 style="margin:0">Đề thi</h1>${can.edit() ? '<div class="row"><a class="btn" href="#/quan-tri/tai-de">⇪ Tải đề PDF/Word</a><a class="btn primary" href="#/quan-tri/de/moi">＋ Tạo đề</a></div>' : ''}</div>
-  <div class="card tw mt"><table><tr><th>Đề</th><th>Cấp</th><th>Số câu</th><th>Người tạo</th><th>Trạng thái</th><th></th></tr>${list.map((e) => `<tr><td>${esc(e.title)}<div class="small muted">v${e.version}</div></td><td>${esc(e.exam_type === 'CUSTOM' ? 'Đề GV' : e.exam_type)} ${esc(e.level)}</td><td>${e.sections.reduce((a, s) => a + s.question_ids.length, 0)}</td><td class="small">${esc(e.author || '')}</td><td>${stChip(e.status)}</td><td><a class="btn sm" href="#/quan-tri/de/${e.id}">Mở</a></td></tr>`).join('') || '<tr><td colspan="6" class="empty">Chưa có đề.</td></tr>'}</table></div>`);
+  <div class="card tw mt"><table><tr><th>Đề</th><th>Cấp</th><th>Số câu</th><th>Người tạo</th><th>Trạng thái</th><th></th></tr>${list.map((e) => `<tr><td>${esc(e.title)}<div class="small muted">v${e.version}</div></td><td>${esc(e.exam_type === 'CUSTOM' ? 'Đề GV' : e.exam_type)} ${esc(e.level)}</td><td>${e.sections.reduce((a, s) => a + s.question_ids.length, 0)}</td><td class="small">${esc(e.author || '')}</td><td>${stChip(e.status)}</td><td class="nowrap"><a class="btn sm" href="#/quan-tri/de/${e.id}">Mở</a> <a class="btn sm ghost" href="#/quan-tri/cau-hoi?exam_id=${e.id}">Câu hỏi</a></td></tr>`).join('') || '<tr><td colspan="6" class="empty">Chưa có đề.</td></tr>'}</table></div>`);
 }, ST);
 async function examEditor(id) {
   const list = id ? await api('GET', '/admin/exams') : [];
@@ -304,7 +311,9 @@ async function examEditor(id) {
     <div class="field-row"><div><label>Danh mục</label><select name="exam_kind">${Object.entries(EXAM_KINDS).map(([k, t]) => `<option value="${k}" ${(E.exam_kind || (T ? 'chuyen' : 'jlpt')) === k ? 'selected' : ''}>${t}${MCQ_ONLY.includes(k) ? ' (chỉ trắc nghiệm)' : ' (có tự luận)'}</option>`).join('')}</select></div>
       <div><label>Mức độ</label><select name="difficulty">${DIFFS.map((d, i) => `<option value="${i}" ${(E.difficulty || 0) === i ? 'selected' : ''}>${d}</option>`).join('')}</select></div></div>
     <label>Mô tả</label><textarea name="description" rows="2">${esc(E.description)}</textarea>
-    <h3 class="mt">Chọn câu hỏi cho từng phần</h3><div class="small muted">Chỉ nên chọn câu cùng cấp độ. Đề chỉ đăng được khi mọi câu đã ở trạng thái “Đã đăng”.</div><div id="pick"></div>
+    <h3 class="mt">Chọn câu hỏi cho từng phần</h3><div class="small muted">Chỉ nên chọn câu cùng cấp độ. Đề chỉ đăng được khi mọi câu đã ở trạng thái “Đã đăng”.</div>
+    <div class="field-row mt"><div><label for="pk-qt" class="small muted">Chỉ hiện dạng câu</label><select id="pk-qt"></select></div>
+      <div><label for="pk-q" class="small muted">Tìm trong câu hỏi</label><input id="pk-q" type="search" placeholder="Nội dung hoặc #ID"></div></div><div id="pick"></div>
     <div class="row mt"><span class="small muted">Thang điểm nhanh:</span><button type="button" class="sm" data-preset="ten">Thang 10</button><button type="button" class="sm" data-preset="hundred">Thang 100</button><button type="button" class="sm" data-preset="jlpt">Theo JLPT cấp đã chọn</button></div>
     <label>Thang điểm (JSON; tự điền theo cấp độ, có thể sửa để thêm kỳ thi mới)</label><textarea name="scoring" rows="7" style="font-family:monospace">${esc(JSON.stringify(E.scoring, null, 2))}</textarea>
     <div id="eerr" class="alert bad mt" hidden></div>
@@ -312,13 +321,19 @@ async function examEditor(id) {
     <div class="row mt">${editable ? '<button class="primary">Lưu đề</button>' : ''}${id && E.status === 'draft' && editable ? (T ? '<button type="button" class="accent" id="e-pub">Đăng đề cho học viên</button>' : '<button type="button" id="e-pend">Gửi duyệt</button>') : ''}${id && E.status === 'pending' && canRev ? '<button type="button" class="accent" id="e-pub">Duyệt & đăng</button><button type="button" id="e-draft">Trả về nháp</button>' : ''}${id && E.status === 'published' && canRev ? '<button type="button" class="danger" id="e-rm">Gỡ đề</button>' : ''}${id && E.status === 'removed' && editable ? `${T ? '<button type="button" class="accent" id="e-pub">Đăng lại</button>' : ''}<button type="button" id="e-draft">Chuyển về nháp</button>` : ''}</div></form>`);
   const f = $('#ef');
   const drawPick = () => {
-    const lv = f.elements.level.value;
-    $('#pick').innerHTML = Object.entries(SECTIONS).map(([k, name]) => { const qs = pool.filter((q) => q.section === k && q.level === lv && q.status !== 'removed');
+    const lv = f.elements.level.value, types = [...new Set(pool.filter((q) => q.level === lv && q.qtype).map((q) => q.qtype))].sort();
+    if (!types.includes($('#pk-qt').value)) $('#pk-qt').value = '';   // dạng câu chỉ lấy từ câu cùng cấp độ
+    const cur = $('#pk-qt').value; $('#pk-qt').innerHTML = '<option value="">Tất cả dạng câu</option>' + types.map((t) => `<option ${t === cur ? 'selected' : ''}>${esc(t)}</option>`).join('');
+    const qt = cur, kw = $('#pk-q').value.trim().toLowerCase().replace(/^#/, '');
+    // câu đã chọn luôn hiện, kể cả khi không khớp bộ lọc, để không bỏ chọn nhầm
+    const shown = (q, k) => chosen[k]?.has(q.id) || ((!qt || q.qtype === qt) && (!kw || String(q.id) === kw || plain(q.stem).toLowerCase().includes(kw)));
+    $('#pick').innerHTML = Object.entries(SECTIONS).map(([k, name]) => { const qs = pool.filter((q) => q.section === k && q.level === lv && q.status !== 'removed' && shown(q, k));
       const pts = qs.filter((q) => chosen[k]?.has(q.id)).reduce((a, q) => a + (q.points || 1), 0);
       return `<details class="mt" ${chosen[k]?.size ? 'open' : ''}><summary><b>${name}</b> · đã chọn ${chosen[k]?.size || 0}/${qs.length}${pts ? ` · ${pts} điểm` : ''}</summary>${qs.map((q) => `<label class="inline" style="display:flex;padding:4px 0;font-weight:400"><input type="checkbox" data-s="${k}" value="${q.id}" ${chosen[k]?.has(q.id) ? 'checked' : ''}> <span>#${q.id} ${kindChip(q.kind)} ${stChip(q.status)} ${q.points > 1 ? `<span class="small muted">${q.points}đ</span>` : ''} <span class="jp">${esc(plain(q.stem).slice(0, 60))}</span>${q.author ? ` <span class="small muted">· ${esc(q.author)}</span>` : ''}</span></label>`).join('') || '<div class="muted small">Chưa có câu hỏi cấp độ này.</div>'}</details>`; }).join('');
     $$('#pick input').forEach((c) => c.onchange = () => { (chosen[c.dataset.s] ||= new Set())[c.checked ? 'add' : 'delete'](Number(c.value)); drawPick(); });
   };
   drawPick();
+  $('#pk-qt').onchange = drawPick; $('#pk-q').oninput = drawPick;
   f.elements.level.onchange = () => { if (!id && f.elements.exam_type.value !== 'CUSTOM') f.elements.scoring.value = JSON.stringify(SCORING_PRESETS[f.elements.level.value], null, 2); drawPick(); };
   $$('[data-preset]').forEach((b) => b.onclick = () => { const p = b.dataset.preset; f.elements.scoring.value = JSON.stringify(p === 'jlpt' ? SCORING_PRESETS[f.elements.level.value] : CUSTOM_PRESETS[p], null, 2); });
   if (!editable) $$('#ef input, #ef textarea, #ef select, #ef [data-preset]').forEach((el) => { el.disabled = true; });

@@ -253,9 +253,46 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++
   const impIds = r.d.ids || [];
   r = await call('gv', 'POST', '/admin/import/questions', Buffer.from('kind,level,section,stem,option1,option2,answer\nessay,N5,writing,"Thiếu đáp án mẫu",,,\nxyz,N5,vocab,abc,a,b,1\n'), { 'content-type': 'text/csv' });
   ok(r.s === 422 && r.d.errors.length === 2, 'file có câu tự luận thiếu đáp án mẫu / loại sai -> báo lỗi từng dòng, không nhập');
+  { // bộ lọc ngân hàng câu hỏi: theo đề, dạng câu, dạng bài, kỳ thi
+    const ex0 = (await call('adm', 'GET', '/admin/exams')).d.find((e) => e.sections.some((s) => s.question_ids.length > 1));
+    const ids0 = ex0.sections.flatMap((s) => s.question_ids);
+    r = await call('adm', 'GET', `/admin/questions?exam_id=${ex0.id}&page=1`); ok(r.d.total === ids0.length && r.d.items.map((x) => x.id).join() === ids0.slice(0, 25).join(), 'lọc câu hỏi theo đề, giữ thứ tự trong đề');
+    ok(r.d.items.every((x) => x.exams.some((e) => e.id === ex0.id)), 'mỗi câu kèm tên bộ đề chứa nó');
+    r = await call('adm', 'GET', '/admin/questions?exam_id=none'); ok(r.d.total > 0 && r.d.items.every((x) => x.exams.length === 0) && !r.d.items.some((x) => ids0.includes(x.id)), 'lọc câu chưa thuộc bộ đề nào');
+    r = await call('adm', 'GET', `/admin/questions/${ids0[0]}`); ok(r.d.exams.some((e) => e.id === ex0.id), 'trang câu hỏi cho biết câu thuộc bộ đề nào');
+    r = await call('adm', 'GET', '/admin/questions/qtypes'); ok(r.d.some((x) => x.qtype === 'Cách đọc Kanji' && x.n > 0), 'danh sách dạng câu có sẵn');
+    r = await call('adm', 'GET', '/admin/questions?qtype=' + encodeURIComponent('Cách đọc Kanji')); ok(r.d.total > 0 && r.d.items.every((x) => x.qtype === 'Cách đọc Kanji'), 'lọc chỉ câu Cách đọc Kanji');
+    r = await call('adm', 'GET', '/admin/questions?skill=fill'); ok(r.d.total > 0 && r.d.items.every((x) => /＿|（　）|\(　\)/.test(x.stem) || x.etype === 'short' || /điền|trợ từ|chọn từ/i.test(x.qtype)), 'lọc theo dạng bài Điền từ');
+    r = await call('adm', 'GET', '/admin/questions?catalog=jlpt'); ok(r.d.items.every((x) => x.catalog === 'jlpt'), 'lọc theo kỳ thi');
+  }
   r = await call('gv', 'GET', '/admin/media/usage'); ok(r.s === 200 && r.d.limit > 0 && r.d.bytes >= r.d.audio, 'xem dung lượng kho audio/ảnh');
   { const lr = await fetch(base.replace(/\/api$/, '') + '/vendor/lame.min.js'); ok(lr.status === 200 && (await lr.text()).includes('Mp3Encoder'), 'có bộ nén MP3 cho trình duyệt'); }
   r = await call('gv', 'GET', '/admin/import/template.xlsx'); ok(r.s === 200, 'tải file mẫu Excel');
+  { // ảnh dán trong Excel (kiểu Excel ghi: tiền tố xdr:) gắn vào câu cùng dòng; cột image_url ghi tên file trong kho
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    r = await call('gv', 'POST', '/admin/media', png, { 'content-type': 'application/octet-stream', 'x-filename': 'hinh-kho.png' }); const kho = r.d.url;
+    const mk = (rows, withPic = true) => {
+      const w = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(w, XLSX.utils.aoa_to_sheet(rows), 'CauHoi');
+      const z = XLSX.CFB.read(XLSX.write(w, { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
+      if (withPic) {
+        const sp = '/xl/worksheets/sheet1.xml', sx = Buffer.from(XLSX.CFB.find(z, sp).content).toString().replace('</worksheet>', '<drawing r:id="rIdD"/></worksheet>').replace('<worksheet ', '<worksheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ');
+        XLSX.CFB.utils.cfb_add(z, sp, Buffer.from(sx));
+        XLSX.CFB.utils.cfb_add(z, '/xl/worksheets/_rels/sheet1.xml.rels', Buffer.from('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>'));
+        XLSX.CFB.utils.cfb_add(z, '/xl/drawings/drawing1.xml', Buffer.from('<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><xdr:twoCellAnchor><xdr:from><xdr:col>8</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>9</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:pic><xdr:blipFill><a:blip r:embed="rIdI"/></xdr:blipFill></xdr:pic><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>'));
+        XLSX.CFB.utils.cfb_add(z, '/xl/drawings/_rels/drawing1.xml.rels', Buffer.from('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdI" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/></Relationships>'));
+        XLSX.CFB.utils.cfb_add(z, '/xl/media/image1.png', png);
+      }
+      return Buffer.from(XLSX.CFB.write(z, { type: 'buffer', fileType: 'zip' }));
+    };
+    const head = ['kind', 'level', 'section', 'stem', 'option1', 'option2', 'answer', 'explanation', 'image_url'];
+    const rows = [head, ['mcq', 'N5', 'vocab', 'これは なんですか。(ảnh dán)', 'りんご', 'みかん', 1, 'Táo.', ''], ['mcq', 'N5', 'vocab', 'これは なんですか。(ảnh trong kho)', 'りんご', 'みかん', 1, 'Táo.', 'HINH-KHO.png']];
+    r = await call('gv', 'POST', '/admin/import/questions', mk(rows), { 'content-type': 'application/octet-stream' }); ok(r.s === 200 && r.d.imported === 2, 'nhập Excel có ảnh dán');
+    const q1 = (await call('gv', 'GET', `/admin/questions/${r.d.ids[0]}`)).d, q2 = (await call('gv', 'GET', `/admin/questions/${r.d.ids[1]}`)).d;
+    ok(q1.image_url === kho, 'ảnh dán trong Excel được lưu vào kho và gắn vào câu cùng dòng (trùng nội dung thì dùng lại)');
+    ok(q2.image_url === kho, 'cột image_url ghi tên file trong kho (không phân biệt hoa thường)');
+    r = await call('gv', 'POST', '/admin/import/questions', mk([head, ['mcq', 'N5', 'vocab', 'x', 'a', 'b', 1, 'y', 'khong-co.png']], false), { 'content-type': 'application/octet-stream' });
+    ok(r.s === 422 && /Không tìm thấy ảnh/.test(JSON.stringify(r.d.errors)), 'tên ảnh không có trong kho thì báo lỗi dòng');
+  }
   { // file mẫu tải về phải nhập lại được nguyên vẹn, và phủ đủ 9 dạng bài luyện tập
     const buf = Buffer.from(await (await fetch(base + '/admin/import/template.xlsx', { headers: { cookie: jar.gv } })).arrayBuffer());
     const tw = XLSX.read(buf, { type: 'buffer' }); ok(['CauHoi', 'HuongDan', 'DangBai'].every((n) => tw.SheetNames.includes(n)), 'file mẫu có trang câu hỏi, hướng dẫn và dạng bài');

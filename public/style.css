@@ -253,6 +253,7 @@ body.admin-mode main,body.admin-mode .top-in{max-width:1280px}
 @media (max-width:860px){.admin-nav .grp{display:none}.grp-box,.grp-items,.grp-box.shut .grp-items{display:contents}}
 .adm-h{font-size:1rem;margin:22px 0 8px;color:var(--muted)}
 @media (max-width:560px){#adm-exit{padding:6px 10px}.adm-badge{display:none}}
+.nowrap{white-space:nowrap}
 /* Luyện tập theo dạng bài */
 .skills{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .skill{flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;text-align:left;min-height:84px}

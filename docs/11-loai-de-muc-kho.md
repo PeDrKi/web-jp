@@ -71,3 +71,9 @@ File mẫu (Quản trị → Tải đề Excel/CSV → Tải file mẫu) có 12 
 - File trùng nội dung chỉ lưu một lần. Tên file là mã băm nội dung nên trình duyệt được giữ bản đã tải 1 năm: học viên nghe lại không tốn thêm băng thông.
 - Kho audio/ảnh hiện dung lượng đã dùng so với 1 GB (đổi mức bằng biến môi trường `STORAGE_LIMIT_MB`).
 - File đã tải trước đây không tự nén lại. Muốn nén thì tải lại file gốc rồi thay link trong câu hỏi.
+
+## Hình ảnh và file nghe trong Excel/CSV
+
+- **Dán ảnh thẳng vào file Excel (.xlsx):** đặt ảnh sao cho góc trên của ảnh nằm ở dòng của câu đó. Khi tải lên, ảnh được lưu vào Kho audio/ảnh và gắn vào câu. Mỗi câu một ảnh. Ảnh phải "đặt nổi trên ô" (mặc định khi dán); ảnh kiểu "Place in Cell" của Excel 365 chưa đọc được, web sẽ báo cách đổi.
+- **Cột `image_url` / `audio_url`:** ghi link, hoặc chỉ ghi **tên file** đã tải lên Kho audio/ảnh (vd `hinh1.png`, `bai1.mp3`). Tên không có trong kho thì web báo lỗi đúng dòng đó.
+- File CSV không chứa được ảnh: dùng cột tên file.

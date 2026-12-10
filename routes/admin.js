@@ -82,8 +82,17 @@ async function insertQuestion(q, userId, status = 'draft', isSheet = false) {
   return id;
 }
 router.get('/questions', wrap(async (req, res) => {
-  const { status, level, section, qtype, q, tag, kind, mine, page = 1 } = req.query;
+  const { status, level, section, qtype, q, tag, kind, mine, catalog, skill, exam_id, page = 1 } = req.query;
   const where = [], args = [];
+  let order = null;   // lọc theo đề: giữ thứ tự câu trong đề
+  const inExams = await examsByQuestion();
+  if (exam_id === 'none') { const used = [...inExams.keys()]; if (used.length) { where.push('NOT (id = ANY(?))'); args.push(used); } }
+  else if (exam_id) {
+    const e = await db.prepare('SELECT sections FROM exams WHERE id=?').get(Number(exam_id));
+    order = e ? j(e.sections, []).flatMap((s) => s.question_ids) : [];
+    where.push('id = ANY(?)'); args.push(order.length ? order : [0]);
+  }
+  if (catalog) { where.push('catalog=?'); args.push(catalog === 'none' ? '' : catalog); }
   if (kind) { where.push('kind=?'); args.push(kind); }
   if (mine) { where.push('created_by=?'); args.push(req.user.id); }
   if (req.user.role === 'teacher') { where.push("(created_by=? OR status='published')"); args.push(req.user.id); }   // không xem nháp của giảng viên khác
@@ -91,11 +100,19 @@ router.get('/questions', wrap(async (req, res) => {
   if (level) { where.push('level=?'); args.push(level); }
   if (section) { where.push('section=?'); args.push(section); }
   if (qtype) { where.push('qtype=?'); args.push(qtype); }
-  let rows = (await db.prepare(`SELECT * FROM questions ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC`).all(...args)).map(C.rowToQuestion);
+  let raw = await db.prepare(`SELECT *, ${C.SKILL_SQL} FROM questions ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC`).all(...args);
+  if (C.SKILLS[skill]) raw = raw.filter((r) => C.skillsOf(r).includes(skill));
+  if (order) { const pos = new Map(order.map((id, i) => [id, i])); raw.sort((a, b) => pos.get(a.id) - pos.get(b.id)); }
+  let rows = raw.map(C.rowToQuestion);
   if (q) { const n = C.normalize(q); rows = rows.filter((r) => C.normalize(C.stripMarkup(r.stem) + ' ' + r.explanation).includes(n) || String(r.id) === q); }
   if (tag) rows = rows.filter((r) => Object.values(r.tags).flat().includes(tag));
   const total = rows.length, per = 25, p = Math.max(1, Number(page) || 1);
-  res.json({ total, page: p, per, items: await withAuthors(rows.slice((p - 1) * per, p * per)) });
+  res.json({ total, page: p, per, items: (await withAuthors(rows.slice((p - 1) * per, p * per))).map((x) => ({ ...x, exams: inExams.get(x.id) || [] })) });
+}));
+// Các dạng câu (qtype) đang có, để chọn trong bộ lọc
+router.get('/questions/qtypes', wrap(async (req, res) => {
+  const t = req.user.role === 'teacher';
+  res.json((await db.prepare(`SELECT qtype, section, COUNT(*) n FROM questions WHERE qtype <> '' AND is_sheet=0 ${t ? "AND (created_by=? OR status='published')" : ''} GROUP BY qtype, section ORDER BY section, qtype`).all(...(t ? [req.user.id] : []))).map((r) => ({ ...r, n: Number(r.n) })));
 }));
 router.get('/questions/stats', wrap(async (_req, res) => {   // AD-07
   const subs = (await db.prepare("SELECT result FROM attempts WHERE status='submitted'").all());
@@ -131,8 +148,15 @@ router.get('/questions/:id', wrap(async (req, res) => {
   const r = (await db.prepare('SELECT * FROM questions WHERE id=?').get(Number(req.params.id)));
   if (!r || (req.user.role === 'teacher' && r.created_by !== req.user.id && r.status !== 'published')) return bad(res, 'Không tìm thấy.', 404);
   const versions = (await db.prepare('SELECT version, changed_by, at FROM question_versions WHERE question_id=? ORDER BY version DESC').all(r.id));
-  res.json({ ...(await withAuthor(C.rowToQuestion(r))), versions });
+  res.json({ ...(await withAuthor(C.rowToQuestion(r))), versions, exams: (await examsByQuestion()).get(r.id) || [] });
 }));
+// Câu hỏi nằm trong bộ đề nào: Map(id câu → [{ id, title }]). Câu không có trong map = chưa thuộc bộ đề nào.
+async function examsByQuestion() {
+  const m = new Map();
+  for (const e of await db.prepare("SELECT id, title, sections FROM exams WHERE status <> 'removed' ORDER BY id").all())
+    for (const s of j(e.sections, [])) for (const qid of s.question_ids) { const a = m.get(qid) || []; if (!a.some((x) => x.id === e.id)) a.push({ id: e.id, title: e.title }); m.set(qid, a); }
+  return m;
+}
 router.post('/questions', A.requireRole(...AUTHORS), wrap(async (req, res) => {
   const q = cleanQuestion(req.body || {});
   const errs = C.validateQuestion(q);
@@ -196,12 +220,12 @@ function parseCSV(text) {
   if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
   return rows.filter((r) => r.some((c) => String(c).trim() !== ''));
 }
-const IMPORT_COLS = ['kind', 'level', 'section', 'qtype', 'stem', 'passage', 'option1', 'option2', 'option3', 'option4', 'answer', 'explanation', 'model_answer', 'accepted', 'points', 'grammar', 'kanji', 'situation', 'audio_script', 'difficulty', 'etype', 'max_len', 'catalog', 'part', 'audio_url'];
+const IMPORT_COLS = ['kind', 'level', 'section', 'qtype', 'stem', 'passage', 'option1', 'option2', 'option3', 'option4', 'answer', 'explanation', 'model_answer', 'accepted', 'points', 'grammar', 'kanji', 'situation', 'audio_script', 'difficulty', 'etype', 'max_len', 'catalog', 'part', 'audio_url', 'image_url'];
 // Tên cột tiếng Việt cũng được chấp nhận (giảng viên dễ soạn trên Excel)
 const COL_ALIAS = { 'loai': 'kind', 'loại': 'kind', 'loại câu': 'kind', 'cap do': 'level', 'cấp độ': 'level', 'phan thi': 'section', 'phần thi': 'section', 'dạng câu': 'qtype',
   'câu hỏi': 'stem', 'nội dung': 'stem', 'đoạn văn': 'passage', 'đáp án 1': 'option1', 'đáp án 2': 'option2', 'đáp án 3': 'option3', 'đáp án 4': 'option4',
   'đáp án đúng': 'answer', 'giải thích': 'explanation', 'đáp án mẫu': 'model_answer', 'đáp án chấp nhận': 'accepted', 'điểm': 'points',
-  'mức độ': 'difficulty', 'độ khó': 'difficulty', 'dạng tự luận': 'etype', 'giới hạn chữ': 'max_len', 'giới hạn': 'max_len', 'danh mục': 'catalog', 'loại đề': 'catalog', 'nhóm': 'part', 'nhóm câu': 'part', 'phần đề': 'part', 'mondai': 'part', 'file nghe': 'audio_url', 'link audio': 'audio_url', 'kịch bản nghe': 'audio_script', 'kỳ thi': 'catalog', 'kì thi': 'catalog' };
+  'mức độ': 'difficulty', 'độ khó': 'difficulty', 'dạng tự luận': 'etype', 'giới hạn chữ': 'max_len', 'giới hạn': 'max_len', 'danh mục': 'catalog', 'loại đề': 'catalog', 'nhóm': 'part', 'nhóm câu': 'part', 'phần đề': 'part', 'mondai': 'part', 'file nghe': 'audio_url', 'hình ảnh': 'image_url', 'ảnh': 'image_url', 'hình': 'image_url', 'link ảnh': 'image_url', 'link audio': 'audio_url', 'kịch bản nghe': 'audio_script', 'kỳ thi': 'catalog', 'kì thi': 'catalog' };
 const parseCatalog = (v) => { const n = C.normalize(v).replace(/^thi\s+/, '').trim(); return C.EXAM_KINDS[n] ? n : ''; };
 // "Khó vừa", "3", "dịch Nhật → Việt"… → giá trị lưu trong CSDL
 const DIFF_NAMES = C.DIFFS.map((d) => C.normalize(d));
@@ -232,7 +256,7 @@ function importRowToQuestion(o) {
   const pts = String(o.points || '').trim();
   return { ...cleanQuestion({ kind, level: (o.level || '').trim().toUpperCase(), section: (o.section || '').trim().toLowerCase(), qtype: o.qtype, stem: o.stem, passage: o.passage,
     options: opts, answer: Number.isNaN(ans) ? -1 : ans - 1, explanation: o.explanation, audio_script: script,
-    model_answer: o.model_answer, accepted: o.accepted || '', points: pts === '' ? 1 : Number(pts), audio_url: /^(https?:\/\/|\/)\S+$/.test(String(o.audio_url || '').trim()) ? String(o.audio_url).trim() : '',
+    model_answer: o.model_answer, accepted: o.accepted || '', points: pts === '' ? 1 : Number(pts), audio_url: String(o.audio_url || '').trim(), image_url: String(o.image_url || '').trim(),
     difficulty: parseDiff(o.difficulty), catalog: parseCatalog(o.catalog), etype: parseEtype(o.etype), max_len: Number(String(o.max_len || '').trim() || 0),
     tags: { grammar: o.grammar || '', kanji: o.kanji || '', situation: o.situation || '' } }), ...(KIND_ALIAS[k] || !k ? {} : { kind: k }) };
 }
@@ -279,7 +303,8 @@ router.get('/import/template.xlsx', (_req, res) => {
     ['points', 'không', 'Điểm tối đa của câu (1-100, mặc định 1)'],
     ['grammar, kanji, situation', 'không', 'Thẻ phân loại, cách nhau dấu phẩy'],
     ['audio_script', 'câu nghe', 'Kịch bản nghe: M:lời|F:lời (M = nam, F = nữ). Câu nghe cần audio_script hoặc audio_url'],
-    ['audio_url', 'không', 'Link file nghe (bắt đầu bằng https:// hoặc /). Lấy link ở Quản trị → Kho audio/ảnh'],
+    ['audio_url', 'không', 'File nghe: link (https://… hoặc /uploads/…) hoặc tên file đã tải lên Quản trị → Kho audio/ảnh, ví dụ bai1.mp3'],
+    ['image_url', 'không', 'Hình ảnh của câu: link, hoặc tên file trong Kho audio/ảnh (vd hinh1.png). Cách dễ nhất: dán ảnh thẳng vào Excel, đặt góc trên của ảnh nằm trên dòng của câu đó (file .xlsx; ảnh dạng "đặt nổi trên ô", không chọn Place in Cell)'],
     ['difficulty', 'không', 'Mức độ: 1-5 hoặc Cơ bản, Vừa, Khó vừa, Khó, Rất khó. Bỏ trống = chưa xếp mức'],
     ['etype', 'tự luận', 'Kiểu tự luận: Trả lời ngắn, Tìm và sửa lỗi sai, Dịch Nhật → Việt, Dịch Việt → Nhật, Viết văn'],
     ['max_len', 'không', 'Giới hạn độ dài câu trả lời tự luận (dịch sang tiếng Việt: số từ; viết tiếng Nhật: số chữ). 0 hoặc trống = không giới hạn'],
@@ -304,11 +329,12 @@ router.get('/import/template.xlsx', (_req, res) => {
   res.setHeader('Content-Disposition', 'attachment; filename="mau-nhap-cau-hoi.xlsx"');
   res.send(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
 });
-router.post('/import/questions', A.requireRole(...AUTHORS), express.text({ type: ['text/csv', 'text/plain'], limit: '5mb' }), express.raw({ type: 'application/octet-stream', limit: '10mb' }), wrap(async (req, res) => {
-  let matrix;
+router.post('/import/questions', A.requireRole(...AUTHORS), express.text({ type: ['text/csv', 'text/plain'], limit: '5mb' }), express.raw({ type: 'application/octet-stream', limit: '30mb' }), wrap(async (req, res) => {
+  let matrix, pics = new Map();
   if (Buffer.isBuffer(req.body)) {
     const wb = XLSX.read(req.body, { type: 'buffer' });
     matrix = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', raw: false });
+    try { pics = sheetPictures(req.body); } catch (e) { if (e.userMsg) return bad(res, e.userMsg, 422); console.error('Đọc ảnh trong Excel:', e.message); }
   } else if (typeof req.body === 'string') matrix = parseCSV(req.body);
   else return bad(res, 'Cần gửi file CSV hoặc XLSX.');
   const objs = rowsToObjects(matrix);
@@ -317,7 +343,19 @@ router.post('/import/questions', A.requireRole(...AUTHORS), express.text({ type:
   const missing = ['level', 'section', 'stem'].filter((c) => !head.includes(c));
   if (missing.length) return bad(res, 'Thiếu cột bắt buộc: ' + missing.join(', '));
   const parsed = objs.map((o) => ({ row: o._row, q: importRowToQuestion(o) }));
-  const errors = parsed.map((p) => ({ row: p.row, errors: C.validateQuestion(p.q) })).filter((e) => e.errors.length);
+  for (const p of parsed) {   // ảnh dán trong Excel: gắn vào câu ở dòng chứa góc trên của ảnh (cột image_url trống)
+    const pic = pics.get(p.row);
+    if (pic && !p.q.image_url) { p.pic = pic; p.q.image_url = '(ảnh trong file)'; }
+  }
+  const mediaErr = new Map();
+  for (const p of parsed) for (const f of ['audio_url', 'image_url']) {
+    const v = p.q[f]; if (!v || p.pic && f === 'image_url' || /^(https?:\/\/|\/)\S+$/.test(v)) continue;
+    const m = await findMedia(v);
+    if (m && (f === 'audio_url') === /^audio\//.test(m.mime)) p.q[f] = mediaUrl(m);
+    else mediaErr.set(p.row, [...(mediaErr.get(p.row) || []), `Không tìm thấy ${f === 'audio_url' ? 'file nghe' : 'ảnh'} “${v}” trong Kho audio/ảnh. Hãy tải file lên kho trước, hoặc ghi link`]);
+  }
+  for (const [row, ext] of [...pics].filter(([, x]) => x.bad)) mediaErr.set(row, [...(mediaErr.get(row) || []), `Ảnh dạng .${ext.bad} không dùng được, hãy dán ảnh PNG hoặc JPG`]);
+  const errors = parsed.map((p) => ({ row: p.row, errors: [...C.validateQuestion(p.q), ...(mediaErr.get(p.row) || [])] })).filter((e) => e.errors.length);
   if (errors.length) return bad(res, `Có ${errors.length} dòng lỗi. Không câu nào được nhập.`, 422, { errors });  // không nhập một nửa
   // Có exam=1: tạo luôn đề thi từ các dòng trong file (nhóm theo cột part, không có thì theo section)
   if (req.query.exam === '1') {
@@ -330,6 +368,7 @@ router.post('/import/questions', A.requireRole(...AUTHORS), express.text({ type:
     const diff = Number(b.difficulty) || 0;
     const meta = examMeta({ level, title, minutes: b.minutes, scale: b.scale, publish: b.publish !== '0' });
     const status = !meta.publish ? 'draft' : req.user.role === 'editor' ? 'pending' : 'published';
+    await savePics(parsed);
     const groups = new Map();
     parsed.forEach((p) => { const name = String(objs[p.row - 2].part || '').trim().slice(0, 80) || C.SECTIONS[p.q.section] || 'Phần chung'; if (!groups.has(name)) groups.set(name, []); groups.get(name).push(p.q); });
     const out = await tx(async () => {
@@ -344,6 +383,7 @@ router.post('/import/questions', A.requireRole(...AUTHORS), express.text({ type:
     });
     return res.json({ ok: true, ...out, status });
   }
+  await savePics(parsed);
   const ids = await tx(async () => { const a = []; for (const p of parsed) a.push(await insertQuestion(p.q, req.user.id)); return a; });
   res.json({ ok: true, imported: ids.length, ids, mcq: parsed.filter((p) => p.q.kind === 'mcq').length, essay: parsed.filter((p) => p.q.kind === 'essay').length });
 }));
@@ -852,19 +892,55 @@ router.post('/media', A.requireRole(...AUTHORS), express.raw({ type: '*/*', limi
   const name = decodeURIComponent(String(req.headers['x-filename'] || 'file')).replace(/[^\w.\-぀-ヿ一-龯 ]/g, '_').slice(0, 100);
   const ext = (name.split('.').pop() || '').toLowerCase();
   if (!MIME[ext]) return bad(res, 'Chỉ nhận file pdf, mp3, wav, m4a, ogg, png, jpg, webp.', 415);
-  const sha = crypto.createHash('sha256').update(req.body).digest('hex');
-  let m = (await db.prepare('SELECT * FROM media WHERE sha256=?').get(sha));
-  let reused = !!m;
-  if (!m) {
-    const p = `${sha.slice(0, 24)}.${ext}`;
-    let url;
-    try { url = await Store.save(p, req.body, MIME[ext]); } catch (e) { console.error(e.message); return bad(res, 'Không lưu được file lên kho lưu trữ. Kiểm tra cấu hình Supabase Storage.', 502); }
-    const r = (await db.prepare('INSERT INTO media(sha256,filename,mime,size,path,url,created_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(sha256) DO NOTHING').run(sha, name, MIME[ext], req.body.length, p, url, now()));
-    if (!r.lastInsertRowid) reused = true;
-    m = (await db.prepare('SELECT * FROM media WHERE sha256=?').get(sha));
-  }
-  res.json({ id: m.id, url: mediaUrl(m), filename: m.filename, mime: m.mime, reused });
+  let m; try { m = await storeMedia(req.body, name, ext); } catch (e) { console.error(e.message); return bad(res, 'Không lưu được file lên kho lưu trữ. Kiểm tra cấu hình Supabase Storage.', 502); }
+  res.json({ id: m.id, url: mediaUrl(m), filename: m.filename, mime: m.mime, reused: m.reused });
 }));
+// Lưu một file vào kho (trùng nội dung thì dùng lại bản cũ). Trả về dòng media kèm cờ reused.
+async function storeMedia(buf, name, ext) {
+  const sha = crypto.createHash('sha256').update(buf).digest('hex');
+  let m = await db.prepare('SELECT * FROM media WHERE sha256=?').get(sha);
+  if (m) return { ...m, reused: true };
+  const p = `${sha.slice(0, 24)}.${ext}`;
+  const url = await Store.save(p, buf, MIME[ext]);
+  const r = await db.prepare('INSERT INTO media(sha256,filename,mime,size,path,url,created_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(sha256) DO NOTHING').run(sha, name, MIME[ext], buf.length, p, url, now());
+  m = await db.prepare('SELECT * FROM media WHERE sha256=?').get(sha);
+  return { ...m, reused: !r.lastInsertRowid };
+}
+// Tìm file trong kho theo tên (không phân biệt hoa thường; bai1.wav khớp cả bai1.mp3 vì audio được nén thành mp3)
+async function findMedia(name) {
+  const n = String(name).trim().toLowerCase(), base = n.replace(/\.[^.]+$/, '');
+  const rows = await db.prepare('SELECT * FROM media WHERE LOWER(filename)=? OR LOWER(filename) LIKE ? ORDER BY id DESC').all(n, base + '.%');
+  return rows.find((m) => m.filename.toLowerCase() === n) || rows[0] || null;
+}
+// Ảnh dán trong file Excel (đặt nổi trên ô) của trang đầu tiên: Map(số dòng Excel → { buf, ext } hoặc { bad: ext })
+function sheetPictures(buf) {
+  const z = XLSX.CFB.read(buf, { type: 'buffer' });
+  const get = (p) => { const e = XLSX.CFB.find(z, '/' + p.replace(/^\/+/, '')); return e ? Buffer.from(e.content) : null; };
+  const txt = (p) => get(p)?.toString('utf8') || '';
+  const rels = (p) => { const m = new Map(); for (const r of txt(p).matchAll(/<Relationship\b[^>]*>/g)) { const id = r[0].match(/Id="([^"]+)"/)?.[1], t = r[0].match(/Target="([^"]+)"/)?.[1], ty = r[0].match(/Type="([^"]+)"/)?.[1] || ''; if (id && t) m.set(id, { t, ty }); } return m; };
+  const resolve = (from, t) => (t.startsWith('/') ? t.slice(1) : require('path').posix.normalize(require('path').posix.join(require('path').posix.dirname(from), t)));
+  const out = new Map();
+  const rid = txt('xl/workbook.xml').match(/<(?:\w+:)?sheet\b[^>]*\w+:id="([^"]+)"/)?.[1]; if (!rid) return out;
+  const sheet = rels('xl/_rels/workbook.xml.rels').get(rid); if (!sheet) return out;
+  const sp = resolve('xl/workbook.xml', sheet.t), srel = sp.replace(/([^/]+)$/, '_rels/$1.rels');
+  if (/<c\b[^>]*\bvm="/.test(txt(sp)) && get('xl/richData/rdrichvalue.xml')) {
+    const e = new Error('rich'); e.userMsg = 'File có ảnh đặt TRONG ô (Place in Cell), web chưa đọc được kiểu này. Trong Excel, bấm chuột phải vào ảnh → "Place over Cells" (đặt nổi trên ô) rồi lưu lại và tải lên.'; throw e;
+  }
+  const dr = [...rels(srel).values()].find((r) => /\/drawing$/.test(r.ty)); if (!dr) return out;
+  const dp = resolve(sp, dr.t), drel = rels(dp.replace(/([^/]+)$/, '_rels/$1.rels'));
+  // tiền tố xdr: có hoặc không tùy phần mềm tạo file (Excel ghi xdr:, LibreOffice/openpyxl có khi không)
+  for (const a of txt(dp).matchAll(/<(?:\w+:)?(?:twoCellAnchor|oneCellAnchor)\b[\s\S]*?<\/(?:\w+:)?(?:twoCellAnchor|oneCellAnchor)>/g)) {
+    const row = Number(a[0].match(/<(?:\w+:)?from>[\s\S]*?<(?:\w+:)?row>(\d+)<\/(?:\w+:)?row>/)?.[1]); const emb = a[0].match(/\w+:embed="([^"]+)"/)?.[1];
+    const target = emb && drel.get(emb); if (!target || !(row >= 1) || out.has(row + 1)) continue;   // row 0 = dòng tiêu đề; một câu một ảnh
+    const mp = resolve(dp, target.t), ext = (mp.split('.').pop() || '').toLowerCase().replace('jpeg', 'jpg');
+    out.set(row + 1, ['png', 'jpg', 'webp'].includes(ext) ? { buf: get(mp), ext } : { bad: ext });
+  }
+  return out;
+}
+// Lưu ảnh dán trong Excel vào kho, chỉ sau khi cả file đã hợp lệ (tránh rác khi file có lỗi)
+async function savePics(parsed) {
+  for (const p of parsed) if (p.pic) p.q.image_url = mediaUrl(await storeMedia(p.pic.buf, `excel-dong-${p.row}.${p.pic.ext}`, p.pic.ext));
+}
 // Tải thẳng lên Supabase: (1) xin URL ký sẵn, (2) trình duyệt PUT file lên đó, (3) báo hoàn tất để ghi vào kho.
 // Không cấu hình Supabase thì trả mode 'server' để trình duyệt gửi file qua POST /media như cũ.
 const MAX_MEDIA = 50 * 1024 * 1024;

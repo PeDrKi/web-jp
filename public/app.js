@@ -5,6 +5,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const SECTIONS = { vocab: 'Văn tự - từ vựng', conversation: 'Hội thoại và biểu hiện', grammar: 'Ngữ pháp', reading: 'Đọc hiểu', listening: 'Nghe hiểu', writing: 'Viết / Tự luận' };
 const ETYPES = { short: 'Trả lời ngắn', fix: 'Tìm và sửa lỗi sai', ja_vi: 'Dịch Nhật → Việt', vi_ja: 'Dịch Việt → Nhật', composition: 'Viết văn (作文)' };
+const SKILLS = { fill: 'Điền từ', order: 'Sắp xếp câu', vi_ja: 'Dịch Việt → Nhật', ja_vi: 'Dịch Nhật → Việt', fix: 'Tìm lỗi sai', grammar: 'Ngữ pháp', vocab: 'Từ vựng', reading: 'Đọc hiểu', listening: 'Nghe hiểu' };
 const DIFFS = ['Chưa xếp mức', 'Cơ bản', 'Vừa', 'Khó vừa', 'Khó', 'Rất khó'];
 const EXAM_KINDS = { chuyen: 'Thi chuyên', jlpt: 'JLPT', bjt: 'BJT', eju: 'EJU' };
 const MCQ_ONLY = ['jlpt', 'bjt'];

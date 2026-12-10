@@ -146,9 +146,10 @@ function shell(path, opts) {
     <div class="top-r">
       ${adminMode ? '<a class="btn sm" href="#/" id="adm-exit" title="Về giao diện học viên">⎋ Thoát quản trị</a>' : ''}
       ${focus || adminMode ? '' : `<form id="sf" class="row" style="gap:4px"><input id="sq" type="search" data-hw placeholder="Tìm đề, bài học…" aria-label="Tìm kiếm" style="width:150px;min-height:36px;padding:5px 10px"></form>`}
+      <a class="btn sm ghost help-btn" href="${helpLink(path, adminMode)}" title="Hướng dẫn sử dụng" aria-label="Hướng dẫn sử dụng">?</a>
       ${S.user ? `<details class="umenu"><summary class="btn sm ghost" aria-label="Tài khoản"><span class="avatar">${esc((S.user.name || '?').trim().charAt(0).toUpperCase())}</span><span class="uname">${esc(S.user.name.split(' (')[0].slice(0, 14))}</span> ▾</summary>
         <div class="menu" role="menu"><div class="small muted" style="padding:6px 12px">${esc(S.user.email)}</div>
-          <a href="#/cai-dat" role="menuitem">Cài đặt tài khoản</a><a href="#/lich-su" role="menuitem">Lịch sử làm bài</a><a href="#/thong-ke" role="menuitem">Thống kê của tôi</a><a href="#/bao-loi" role="menuitem">Báo lỗi của tôi</a>
+          <a href="#/cai-dat" role="menuitem">Cài đặt tài khoản</a><a href="#/lich-su" role="menuitem">Lịch sử làm bài</a><a href="#/thong-ke" role="menuitem">Thống kê của tôi</a><a href="#/bao-loi" role="menuitem">Báo lỗi của tôi</a><a href="${helpLink(path, adminMode)}" role="menuitem">Hướng dẫn sử dụng</a>
           ${isStaff ? (adminMode ? '<a href="#/" role="menuitem">Thoát quản trị</a>' : '<a href="#/quan-tri" role="menuitem">Vào trang quản trị</a>') : ''}<button class="ghost" id="u-out" role="menuitem">Đăng xuất</button></div></details>`
         : `<a class="btn sm ghost" href="#/dang-ky">Đăng ký</a><a class="btn sm primary" href="#/dang-nhap">Đăng nhập</a>`}
     </div></div></header>
@@ -215,7 +216,21 @@ function planCard(p) {
 
 /* ---------- Kho đề (FR-03, FR-04) ---------- */
 const examCard = (e) => `<a class="card" href="#/de/${e.id}"><div class="row between"><span class="row" style="gap:6px"><span class="chip ${e.exam_kind === 'chuyen' ? 'verm' : ''}">${EXAM_KINDS[e.exam_kind] || ''} ${esc(e.level)}</span>${diffChip(e.difficulty)}</span><span class="small muted">${e.duration_min} phút · ${e.question_count} câu</span></div>
-  <h3 class="mt">${esc(e.title)}</h3><div class="row">${e.sections.map((s) => `<span class="chip ${s.key === 'listening' ? 'verm' : ''}">${esc(SECTIONS[s.key] || s.name)} (${s.count})</span>`).join('')}</div></a>`;
+  <h3 class="mt">${esc(e.title)}</h3><div class="row">${partChips(e.sections)}</div></a>`;
+// Thẻ đề trong Kho đề: gộp các phần cùng tiền tố (vd "文字語彙 問題1…", "文字語彙 問題2…" → "文字語彙 (21)"),
+// tên dài thì cắt bớt (tên đầy đủ ở trang chi tiết đề), tối đa 4 nhãn.
+function partChips(secs) {
+  const lab = (s) => SECTIONS[s.key] || s.name || '';
+  const pre = (t) => (/^([^\sA-Za-zÀ-ỹ0-9]{2,})\s+\S/.exec(t) || [])[1] || '';
+  const n = {}; secs.forEach((s) => { const p = pre(lab(s)); if (p) n[p] = (n[p] || 0) + 1; });
+  const out = [];
+  for (const s of secs) {
+    const t = lab(s), p = pre(t), key = n[p] > 1 ? p : t;
+    const c = out.find((x) => x.key === key); if (c) c.count += s.count; else out.push({ key, count: s.count, full: n[p] > 1 ? key : t, verm: s.key === 'listening' });
+  }
+  const cut = (t) => (t.length > 22 ? t.slice(0, 21) + '…' : t);
+  return out.slice(0, 4).map((x) => `<span class="chip ${x.verm ? 'verm' : ''}" title="${esc(x.full)}">${esc(cut(x.key))} (${x.count})</span>`).join('') + (out.length > 4 ? `<span class="chip">+${out.length - 4} phần</span>` : '');
+}
 route(/^\/de$/, async () => {
   const q = S.query;
   let cat = myKind() || (EXAM_KINDS[q.loai] ? q.loai : '');

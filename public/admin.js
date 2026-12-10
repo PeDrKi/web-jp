@@ -62,7 +62,7 @@ const can = { edit: () => ['admin', 'editor', 'teacher'].includes(S.user.role), 
 
 // Menu quản trị theo nhóm chức năng; mỗi mục: [đường dẫn, tên, ai thấy]
 const ADMIN_MENU = [
-  ['', [['', 'Tổng quan']]],
+  ['', [['', 'Tổng quan'], ['huong-dan', 'Hướng dẫn sử dụng']]],
   ['Đề và câu hỏi', [['de', 'Đề thi'], ['cau-hoi', 'Ngân hàng câu hỏi'], ['nhap', 'Tải đề Excel/CSV'], ['tai-de', 'Tải đề PDF/Word'], ['media', 'Kho audio/ảnh']]],
   ['Lớp và chấm bài', [['lop', 'Lớp học', 'class'], ['cham-bai', 'Chấm tự luận']]],
   ['Học liệu', [['bai-hoc', 'Bài đời sống', 'staff'], ['ngu-phap', 'Ngữ pháp', 'staff'], ['khoa-hoc', 'Khóa học', 'staff']]],

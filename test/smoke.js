@@ -265,6 +265,9 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++
     r = await call('adm', 'GET', '/admin/questions?skill=fill'); ok(r.d.total > 0 && r.d.items.every((x) => /＿|（　）|\(　\)/.test(x.stem) || x.etype === 'short' || /điền|trợ từ|chọn từ/i.test(x.qtype)), 'lọc theo dạng bài Điền từ');
     r = await call('adm', 'GET', '/admin/questions?catalog=jlpt'); ok(r.d.items.every((x) => x.catalog === 'jlpt'), 'lọc theo kỳ thi');
   }
+  { const base0 = base.replace(/\/api$/, '');   // bộ viết tay tải được, dữ liệu được cache lâu
+    const js = await fetch(base0 + '/vendor/hwime/handwriting-ime.min.js'); ok(js.status === 200 && (await js.text()).includes('HandwritingIME'), 'có thư viện viết tay');
+    const bin = await fetch(base0 + '/vendor/hwime/handwriting-ime.data.bin', { method: 'HEAD' }); ok(bin.status === 200 && /max-age=2592000/.test(bin.headers.get('cache-control') || ''), 'dữ liệu nét chữ tải được, cache 30 ngày'); }
   r = await call('gv', 'GET', '/admin/media/usage'); ok(r.s === 200 && r.d.limit > 0 && r.d.bytes >= r.d.audio, 'xem dung lượng kho audio/ảnh');
   { const lr = await fetch(base.replace(/\/api$/, '') + '/vendor/lame.min.js'); ok(lr.status === 200 && (await lr.text()).includes('Mp3Encoder'), 'có bộ nén MP3 cho trình duyệt'); }
   r = await call('gv', 'GET', '/admin/import/template.xlsx'); ok(r.s === 200, 'tải file mẫu Excel');

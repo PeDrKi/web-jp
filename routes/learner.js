@@ -26,7 +26,7 @@ router.patch('/me', A.requireUser, wrap(async (req, res) => {
     (await db.prepare('UPDATE users SET goal=? WHERE id=?').run(JSON.stringify(g), u.id));
   }
   if (settings) {
-    const s = { ...j(u.settings, {}), ...['furigana', 'translation', 'fontSize'].reduce((o, k) => (k in settings ? { ...o, [k]: settings[k] } : o), {}) };
+    const s = { ...j(u.settings, {}), ...['furigana', 'translation', 'fontSize', 'handwriting'].reduce((o, k) => (k in settings ? { ...o, [k]: settings[k] } : o), {}) };
     (await db.prepare('UPDATE users SET settings=? WHERE id=?').run(JSON.stringify(s), u.id));
   }
   res.json(userOut((await db.prepare('SELECT * FROM users WHERE id=?').get(u.id))));

@@ -145,7 +145,7 @@ function shell(path, opts) {
     ${focus || adminMode ? '' : `<nav class="main" aria-label="Điều hướng chính">${links.map(([p, t]) => `<a href="#${p}" class="${on(p) ? 'on' : ''}">${t}</a>`).join('')}${isStaff ? `<a href="#/quan-tri" class="${path.startsWith('/quan-tri') ? 'on' : ''}">Quản trị</a>` : ''}</nav>`}
     <div class="top-r">
       ${adminMode ? '<a class="btn sm" href="#/" id="adm-exit" title="Về giao diện học viên">⎋ Thoát quản trị</a>' : ''}
-      ${focus || adminMode ? '' : `<form id="sf" class="row" style="gap:4px"><input id="sq" type="search" placeholder="Tìm đề, bài học…" aria-label="Tìm kiếm" style="width:150px;min-height:36px;padding:5px 10px"></form>`}
+      ${focus || adminMode ? '' : `<form id="sf" class="row" style="gap:4px"><input id="sq" type="search" data-hw placeholder="Tìm đề, bài học…" aria-label="Tìm kiếm" style="width:150px;min-height:36px;padding:5px 10px"></form>`}
       ${S.user ? `<details class="umenu"><summary class="btn sm ghost" aria-label="Tài khoản"><span class="avatar">${esc((S.user.name || '?').trim().charAt(0).toUpperCase())}</span><span class="uname">${esc(S.user.name.split(' (')[0].slice(0, 14))}</span> ▾</summary>
         <div class="menu" role="menu"><div class="small muted" style="padding:6px 12px">${esc(S.user.email)}</div>
           <a href="#/cai-dat" role="menuitem">Cài đặt tài khoản</a><a href="#/lich-su" role="menuitem">Lịch sử làm bài</a><a href="#/thong-ke" role="menuitem">Thống kê của tôi</a><a href="#/bao-loi" role="menuitem">Báo lỗi của tôi</a>
@@ -225,7 +225,7 @@ route(/^\/de$/, async () => {
     <div><label for="f-lv">Cấp độ</label><select id="f-lv"><option value="">Tất cả</option>${['N5', 'N4', 'N3', 'N2', 'N1'].map((l) => `<option>${l}</option>`).join('')}</select></div>
     <div><label for="f-diff">Mức độ</label><select id="f-diff"><option value="">Tất cả</option>${DIFFS.slice(1).map((d, i) => `<option value="${i + 1}">${d}</option>`).join('')}</select></div>
     <div><label for="f-sec">Phần thi</label><select id="f-sec"><option value="">Tất cả</option>${Object.entries(SECTIONS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
-    <div><label for="f-q">Từ khóa</label><input id="f-q" type="search" placeholder="Tên đề…"></div></div></div>
+    <div><label for="f-q">Từ khóa</label><input id="f-q" type="search" data-hw placeholder="Tên đề…"></div></div></div>
   <div id="exam-list" class="grid g2 mt"></div>`);
   const load = async () => {
     const p = new URLSearchParams(); if (cat) p.set('exam_kind', cat); for (const [k, id] of [['level', 'f-lv'], ['difficulty', 'f-diff'], ['section', 'f-sec'], ['q', 'f-q']]) if ($('#' + id).value) p.set(k, $('#' + id).value);
@@ -668,7 +668,7 @@ route(/^\/the$/, async () => {
     ${c ? `<div class="card flash"><div><span class="chip">${esc(c.kind === 'phrase' ? 'câu mẫu' : c.kind)}</span><div class="front mt ${c.front.length > 14 ? '' : ''}" style="${c.front.length > 14 ? 'font-size:1.4rem' : ''}">${esc(c.front)}</div>${shown ? `<div class="mt"><div class="muted">${esc(c.reading)}</div><div style="font-size:1.2rem" class="mt">${esc(c.back)}</div></div>` : ''}
       <div class="mt row" style="justify-content:center">${shown ? `<button data-g="0" class="danger">Quên</button><button data-g="1">Khó</button><button data-g="2" class="primary">Tốt</button><button data-g="3">Dễ</button>` : `<button class="primary" id="show">Hiện đáp án</button><button class="sm" id="say">▶ Nghe</button>`}</div></div></div>`
       : `<div class="card empty">🎉 Không còn thẻ nào cần ôn hôm nay.<br><span class="small">Thêm từ mới từ các bài tình huống hoặc từ phần xem lại đề.</span></div>`}
-    <h2 class="mt2">Thêm thẻ</h2><form class="card" id="nf"><div class="field-row"><div><label>Mặt trước (từ/kanji/câu)</label><input name="front" required maxlength="100"></div><div><label>Cách đọc</label><input name="reading" maxlength="100"></div><div><label>Nghĩa tiếng Việt</label><input name="back" required maxlength="300"></div></div><button class="primary mt">Lưu thẻ</button></form>
+    <h2 class="mt2">Thêm thẻ</h2><form class="card" id="nf"><div class="field-row"><div><label>Mặt trước (từ/kanji/câu)</label><input name="front" required maxlength="100" data-hw></div><div><label>Cách đọc</label><input name="reading" maxlength="100" data-hw></div><div><label>Nghĩa tiếng Việt</label><input name="back" required maxlength="300"></div></div><button class="primary mt">Lưu thẻ</button></form>
     <h2 class="mt2">Tất cả thẻ</h2><div class="card tw">${D.cards.length ? `<table><tr><th>Thẻ</th><th>Nghĩa</th><th>Ôn tiếp</th><th></th></tr>${D.cards.map((x) => `<tr><td class="jp">${esc(x.front)}</td><td>${esc(x.back)}</td><td>${x.due <= Date.now() ? '<span class="chip warn">Hôm nay</span>' : fmtDate(x.due).slice(0, 10)}</td><td><button class="sm ghost" data-del="${x.id}">Xóa</button></td></tr>`).join('')}</table>` : '<div class="muted">Chưa có thẻ.</div>'}</div>`);
     const sh = $('#show'); if (sh) sh.onclick = () => { shown = true; draw(); };
     const sy = $('#say'); if (sy) sy.onclick = () => speak([{ speaker: 'F', text: c.front }]);
@@ -768,8 +768,9 @@ route(/^\/cai-dat$/, async () => {
     <div><label for="g-t">Bạn học để…</label><select id="g-t"><option value="exam" ${g.type === 'exam' ? 'selected' : ''}>Thi chứng chỉ</option><option value="life" ${g.type === 'life' ? 'selected' : ''}>Dùng tiếng Nhật trong đời sống</option><option value="both" ${g.type === 'both' ? 'selected' : ''}>Cả hai</option></select></div>
     <div><label for="g-l">Cấp độ mục tiêu</label><select id="g-l">${['N5', 'N4', 'N3', 'N2', 'N1'].map((l) => `<option ${g.level === l ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <div><label for="g-d">Thời hạn (nếu có)</label><input id="g-d" type="date" value="${esc(g.deadline || '')}"></div></div><button class="primary mt">Lưu mục tiêu</button></form></div>
-  <div class="card mt"><h3>Hiển thị</h3><div class="row"><label class="inline"><input type="checkbox" id="s-f" ${S.settings.furigana === false ? '' : 'checked'}> Furigana</label><label class="inline"><input type="checkbox" id="s-v" ${S.settings.translation === false ? '' : 'checked'}> Bản dịch tiếng Việt</label>
-    <select id="s-fs" aria-label="Cỡ chữ" style="width:auto">${[['s', 'Chữ nhỏ'], ['m', 'Chữ vừa'], ['l', 'Chữ lớn'], ['xl', 'Chữ rất lớn']].map(([v, t]) => `<option value="${v}" ${(S.settings.fontSize || 'm') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
+  <div class="card mt"><h3>Hiển thị</h3><div class="row"><label class="inline"><input type="checkbox" id="s-f" ${S.settings.furigana === false ? '' : 'checked'}> Furigana</label><label class="inline"><input type="checkbox" id="s-v" ${S.settings.translation === false ? '' : 'checked'}> Bản dịch tiếng Việt</label><label class="inline"><input type="checkbox" id="s-hw" ${S.settings.handwriting === false ? '' : 'checked'}> Nút viết tay ✍ khi gõ tiếng Nhật</label>
+    <select id="s-fs" aria-label="Cỡ chữ" style="width:auto">${[['s', 'Chữ nhỏ'], ['m', 'Chữ vừa'], ['l', 'Chữ lớn'], ['xl', 'Chữ rất lớn']].map(([v, t]) => `<option value="${v}" ${(S.settings.fontSize || 'm') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    <p class="small muted mt">Viết tay: bấm vào ô gõ tiếng Nhật rồi bấm nút ✍ ở góc dưới (hoặc Alt+Shift+H). Dữ liệu nét chữ từ <a href="https://kanjivg.tagaini.net" target="_blank" rel="noopener">KanjiVG</a> (CC BY-SA 3.0), danh sách từ gợi ý từ wordfreq (CC BY-SA 4.0).</p></div>
   <div class="card mt"><h3>Tài khoản</h3><form id="nf" class="row" style="align-items:flex-end"><div style="flex:1;min-width:200px"><label for="nm">Tên hiển thị</label><input id="nm" maxlength="60" required value="${esc(u.name)}"></div><button>Lưu tên</button></form>
     <p class="muted mt">Email: <b>${esc(u.email)}</b></p>${u.role === 'learner' ? `<p class="muted">Kỳ thi: <b>${u.exam_kind && EXAM_KINDS[u.exam_kind] ? EXAM_KINDS[u.exam_kind] : 'chưa chọn (xem tất cả)'}</b>. Muốn chuyển kỳ thi, hãy nhờ quản trị viên.</p>` : ''}
     <div class="row"><a class="btn" href="#/bao-loi">Báo lỗi của tôi</a><button id="lo">Đăng xuất</button><button id="loa" title="Dùng khi bạn đăng nhập ở máy lạ hoặc nghi bị lộ mật khẩu">Đăng xuất mọi thiết bị</button>${u.role === 'learner' ? '<button class="danger" id="del">Xóa tài khoản và dữ liệu</button>' : ''}</div></div>
@@ -784,7 +785,7 @@ route(/^\/cai-dat$/, async () => {
     try { S.user = await api('POST', '/me/password', { current: $('#pc')?.value || '', password: pw }); toast('Đã lưu mật khẩu mới.'); render(); } catch (er) { showErr(er, '#perr'); } };
   $('#loa').onclick = async () => { if (await confirmBox('Đăng xuất tài khoản trên tất cả thiết bị, kể cả máy này?')) { await api('POST', '/auth/logout-all'); S.user = null; applySettings(); nav('/dang-nhap'); toast('Đã đăng xuất trên mọi thiết bị.'); } };
   $('#gf').onsubmit = async (e) => { e.preventDefault(); S.user = await api('PATCH', '/me', { goal: { type: $('#g-t').value, level: $('#g-l').value, deadline: $('#g-d').value } }); toast('Đã lưu mục tiêu.'); if (S.query.moi) nav(S.query.next ? decodeURIComponent(S.query.next) : '/'); };
-  $('#s-f').onchange = (e) => setSetting('furigana', e.target.checked); $('#s-v').onchange = (e) => setSetting('translation', e.target.checked); $('#s-fs').onchange = (e) => setSetting('fontSize', e.target.value);
+  $('#s-f').onchange = (e) => setSetting('furigana', e.target.checked); $('#s-v').onchange = (e) => setSetting('translation', e.target.checked); $('#s-fs').onchange = (e) => setSetting('fontSize', e.target.value); $('#s-hw').onchange = (e) => setSetting('handwriting', e.target.checked);
   $('#lo').onclick = async () => { await api('POST', '/auth/logout'); S.user = null; applySettings(); nav('/'); };
   const del = $('#del'); if (del) del.onclick = async () => { if (await confirmBox('Xóa vĩnh viễn tài khoản cùng toàn bộ bài làm, thẻ và bình luận của bạn?')) { await api('DELETE', '/me'); S.user = null; applySettings(); nav('/'); toast('Đã xóa tài khoản.'); } };
 }, { auth: true });
@@ -844,7 +845,28 @@ route(/^\/lop\/(\d+)$/, async (id) => {
 /* ---------- Khởi động ---------- */
 window.addEventListener('hashchange', render);
 document.addEventListener('click', (e) => { const um = document.querySelector('.umenu[open]'); if (um && !um.contains(e.target)) um.open = false; });
+/* ---------- Nhập chữ Nhật bằng viết tay (jp-handwriting-ime, chỉ tải khi bấm nút) ----------
+   Nút ✍ hiện khi đang gõ vào ô tiếng Nhật: textarea/input có class "jp" hoặc thuộc tính data-hw.
+   Không dùng HandwritingIME.install() vì nó gắn vào mọi ô, kể cả email và mật khẩu. */
+const HW_SEL = 'textarea.jp, input.jp, [data-hw]', HW_DIR = '/vendor/hwime/';
+let hwP = null, hwEl = null;
+const hwLoad = () => (hwP ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = HW_DIR + 'handwriting-ime.min.js'; s.onload = ok; s.onerror = () => { hwP = null; no(new Error('Không tải được bộ viết tay. Kiểm tra mạng rồi thử lại.')); }; document.head.append(s); }));
+async function hwOpen(el) {
+  try { await hwLoad(); window.HandwritingIME.open(el, { lang: 'vi', dataUrl: HW_DIR + 'handwriting-ime.data.bin', wordsUrl: HW_DIR + 'handwriting-ime.words.txt' }); } catch (e) { toast(e.message, true); }
+}
+function hwInit() {
+  const fab = document.createElement('button');
+  Object.assign(fab, { type: 'button', id: 'hw-fab', className: 'hw-fab', textContent: '✍', title: 'Viết tay chữ Nhật (Alt+Shift+H)', hidden: true });
+  fab.setAttribute('aria-label', 'Viết tay chữ Nhật'); document.body.append(fab);
+  const ok = (t) => !!(t && t.matches && t.matches(HW_SEL) && !t.disabled && !t.readOnly && S.settings.handwriting !== false);
+  document.addEventListener('focusin', (e) => { if (ok(e.target)) { hwEl = e.target; fab.hidden = false; } });
+  document.addEventListener('focusout', () => setTimeout(() => { if (!ok(document.activeElement)) fab.hidden = true; }, 0));
+  fab.addEventListener('mousedown', (e) => e.preventDefault());   // giữ con trỏ trong ô đang gõ
+  fab.onclick = () => { if (hwEl && document.contains(hwEl)) hwOpen(hwEl); };
+  document.addEventListener('keydown', (e) => { if (e.altKey && e.shiftKey && e.code === 'KeyH' && ok(document.activeElement)) { e.preventDefault(); hwOpen(document.activeElement); } });
+}
 async function boot() {
+  hwInit();
   try { S.user = await api('GET', '/me'); } catch {}
   applySettings();
   render();

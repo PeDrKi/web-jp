@@ -1,0 +1,10 @@
+Mã nguồn (src/, tools/, index.html): MIT License.
+
+Dữ liệu nét chữ trong data/ được suy ra từ KanjiVG
+(c) Ulrich Apel, Creative Commons Attribution-Share Alike 3.0
+https://kanjivg.tagaini.net  -  https://creativecommons.org/licenses/by-sa/3.0/
+Phần dữ liệu này (data/templates.*) và bất kỳ bản phái sinh nào của nó phải giữ
+giấy phép CC BY-SA 3.0 và ghi công KanjiVG.
+
+Danh sách từ gợi ý (data/words.*, dist/handwriting-ime.words.txt) được lọc từ gói wordfreq
+(Robyn Speer), dữ liệu CC BY-SA 4.0 - https://github.com/rspeer/wordfreq

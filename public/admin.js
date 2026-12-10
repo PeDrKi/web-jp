@@ -1,12 +1,51 @@
 // Tải audio/ảnh: có Supabase thì trình duyệt gửi thẳng lên kho (file lớn không bị giới hạn của máy chủ),
 // không thì gửi qua máy chủ như cũ.
-async function uploadMedia(file) {
+// Nén audio ngay trên trình duyệt trước khi tải: MP3 mono 48 kbps, 24 kHz, đủ rõ cho giọng nói.
+// Bài nghe ~0,35 MB/phút thay vì ~1-2 MB/phút: kho Supabase chứa được nhiều hơn, học viên tải nhanh hơn, tốn ít băng thông hơn.
+const AUDIO_KBPS = 48, AUDIO_RATE = 24000, AUDIO_MAX_MIN = 30;   // shortcut: file dài hơn 30 phút tải nguyên bản (giải mã cả file tốn RAM), cần thì chia nhỏ file
+let lameP;
+const loadLame = () => (lameP ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/vendor/lame.min.js'; s.onload = ok; s.onerror = () => { lameP = null; no(new Error('Không tải được bộ nén audio.')); }; document.head.append(s); }));
+const isAudioFile = (f) => /^audio\//.test(f.type) || /\.(mp3|wav|m4a|ogg)$/i.test(f.name);
+// Trả về file MP3 đã nén, hoặc null nếu không nén được / không đáng nén (khi đó tải file gốc)
+async function compressAudio(file, onProgress) {
+  const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!AC || !isAudioFile(file)) return null;
+  let buf; try { buf = await new AC(1, 1, AUDIO_RATE).decodeAudioData(await file.arrayBuffer()); } catch { return null; }
+  if (!buf.duration || buf.duration / 60 > AUDIO_MAX_MIN) return null;
+  if (file.size * 8 / buf.duration / 1000 < AUDIO_KBPS * 1.4) return null;   // file đã nhẹ sẵn
+  await loadLame();
+  const n = buf.length, ch = buf.numberOfChannels, mono = new Float32Array(n);
+  for (let c = 0; c < ch; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / ch; }
+  const enc = new lamejs.Mp3Encoder(1, buf.sampleRate, AUDIO_KBPS), out = [], BLK = 1152;
+  for (let i = 0; i < n; i += BLK) {
+    const m = Math.min(BLK, n - i), p = new Int16Array(m);
+    for (let k = 0; k < m; k++) { const v = Math.max(-1, Math.min(1, mono[i + k])); p[k] = v < 0 ? v * 0x8000 : v * 0x7fff; }
+    const b = enc.encodeBuffer(p); if (b.length) out.push(new Uint8Array(b));
+    if (i % (BLK * 500) === 0) { onProgress?.(i / n); await new Promise((r) => setTimeout(r)); }   // nhường để trang không bị đơ
+  }
+  const e = enc.flush(); if (e.length) out.push(new Uint8Array(e));
+  const blob = new Blob(out, { type: 'audio/mpeg' });
+  if (blob.size > file.size * 0.8) return null;   // nén không lợi bao nhiêu thì giữ bản gốc
+  return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.mp3', { type: 'audio/mpeg' });
+}
+const mb = (n) => (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + ' MB';
+// opts.raw: tải nguyên bản, không nén. opts.onStep(text): báo tiến độ cho giao diện
+async function uploadMedia(file, opts = {}) {
+  let packed = null;
+  if (!opts.raw && isAudioFile(file)) {
+    opts.onStep?.(`Đang nén ${file.name}…`);
+    try { const c = await compressAudio(file, (p) => opts.onStep?.(`Đang nén ${file.name}… ${Math.round(p * 100)}%`)); if (c) { packed = { from: file.size, to: c.size }; file = c; } } catch (e) { console.warn(e); }
+    opts.onStep?.(`Đang tải ${file.name} lên…`);
+  }
+  return { ...(await uploadRaw(file)), packed };
+}
+async function uploadRaw(file) {
   const sha = crypto.subtle ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('') : '';
   const info = { filename: file.name, size: file.size, sha256: sha };
   const s = sha ? await api('POST', '/admin/media/sign', info) : { mode: 'server' };
   if (s.mode === 'done') return s;
   if (s.mode === 'server') return api('POST', '/admin/media', { 'content-type': 'application/octet-stream', 'x-filename': encodeURIComponent(file.name) }, file);
-  const up = await fetch(s.upload_url, { method: 'PUT', headers: { 'content-type': s.mime, 'x-upsert': 'true', 'cache-control': '604800' }, body: file });
+  const up = await fetch(s.upload_url, { method: 'PUT', headers: { 'content-type': s.mime, 'x-upsert': 'true', 'cache-control': '31536000' }, body: file });
   if (!up.ok) throw new Error('Tải file lên kho lưu trữ thất bại (' + up.status + ').');
   return api('POST', '/admin/media/commit', info);
 }
@@ -33,7 +72,17 @@ const ADMIN_MENU = [
 const seesMenu = (who) => !who || (who === 'admin' ? can.admin() : who === 'class' ? isTeacher() || can.admin() : !isTeacher());
 function adminShell(active, html) {
   const groups = ADMIN_MENU.map(([g, its]) => [g, its.filter((x) => seesMenu(x[2]))]).filter(([, its]) => its.length);
-  view(`<div class="admin-wrap"><nav class="admin-nav card flat" aria-label="Quản trị">${groups.map(([g, its]) => `${g ? `<div class="grp">${g}</div>` : ''}${its.map(([k, t]) => `<a href="#/quan-tri${k ? '/' + k : ''}" class="${k === active ? 'on' : ''}">${t}</a>`).join('')}`).join('')}</nav><div id="ad">${html}</div></div>`);
+  let shut = []; try { shut = JSON.parse(localStorage.getItem('admGrpShut') || '[]'); } catch {}
+  const link = ([k, t]) => `<a href="#/quan-tri${k ? '/' + k : ''}" class="${k === active ? 'on' : ''}">${t}</a>`;
+  // Bấm tiêu đề nhóm để thu gọn / mở. Nhóm chứa trang đang mở luôn mở; trạng thái nhớ theo trình duyệt.
+  view(`<div class="admin-wrap"><nav class="admin-nav card flat" aria-label="Quản trị">${groups.map(([g, its], i) => { if (!g) return its.map(link).join('');
+    const open = its.some((x) => x[0] === active) || !shut.includes(g);
+    return `<section class="grp-box${open ? '' : ' shut'}"><button type="button" class="grp" aria-expanded="${open}" aria-controls="grp-${i}" data-grp="${esc(g)}">${g}<span class="caret" aria-hidden="true">▾</span></button><div class="grp-items" id="grp-${i}">${its.map(link).join('')}</div></section>`; }).join('')}</nav><div id="ad">${html}</div></div>`);
+  $$('[data-grp]').forEach((b) => b.onclick = () => {
+    const open = !b.parentElement.classList.toggle('shut'); b.setAttribute('aria-expanded', open);
+    const g = b.dataset.grp; shut = shut.filter((x) => x !== g).concat(open ? [] : [g]);
+    try { localStorage.setItem('admGrpShut', JSON.stringify(shut)); } catch {}
+  });
 }
 const ST = { staff: true };
 
@@ -152,8 +201,8 @@ async function questionEditor(id) {
   if (!editable) $$('#qf input, #qf textarea, #qf select').forEach((el) => { el.disabled = true; });
   $('#up').onchange = async (e) => {
     const file = e.target.files[0]; if (!file) return;
-    try { const r = await uploadMedia(file);
-      f.elements[/^audio/.test(r.mime) ? 'audio_url' : 'image_url'].value = r.url; $('#upmsg').textContent = r.reused ? 'File đã có sẵn trong kho, dùng lại.' : 'Đã tải lên.'; preview(); } catch (er) { toast(er.message, true); }
+    try { const r = await uploadMedia(file, { onStep: (t) => { $('#upmsg').textContent = t; } });
+      f.elements[/^audio/.test(r.mime) ? 'audio_url' : 'image_url'].value = r.url; $('#upmsg').textContent = (r.reused ? 'File đã có sẵn trong kho, dùng lại.' : 'Đã tải lên.') + (r.packed ? ` Đã nén ${mb(r.packed.from)} → ${mb(r.packed.to)}.` : ''); preview(); } catch (er) { $('#upmsg').textContent = ''; toast(er.message, true); }
   };
   const setStatus = (s) => async () => { try { await api('POST', `/admin/questions/${id}/status`, { status: s }); toast('Đã cập nhật trạng thái.'); render(); } catch (e) { toast(e.message, true); } };
   const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
@@ -182,8 +231,11 @@ route(/^\/quan-tri\/nhap$/, async () => {
       <tr><td><span class="kbd">model_answer</span></td><td>-</td><td>Đáp án mẫu / hướng dẫn chấm</td></tr>
       <tr><td><span class="kbd">accepted</span></td><td>-</td><td>Đáp án ngắn chấp nhận, cách nhau <span class="kbd">|</span> → tự chấm</td></tr>
       <tr><td><span class="kbd">points</span></td><td colspan="2">Điểm tối đa của câu (mặc định 1)</td></tr>
-      <tr><td><span class="kbd">grammar, kanji, situation, audio_script</span></td><td colspan="2">Không bắt buộc. audio_script: <span class="kbd">M:lời|F:lời</span></td></tr></table></div>
-      <p class="small muted">Tên cột tiếng Việt cũng được: “Loại câu”, “Câu hỏi”, “Đáp án 1”…, “Đáp án đúng”, “Giải thích”, “Đáp án mẫu”, “Điểm”. File Word chưa được hỗ trợ - hãy dán sang Excel theo mẫu.</p></details>
+      <tr><td><span class="kbd">etype</span>, <span class="kbd">max_len</span></td><td>-</td><td>Kiểu tự luận (Trả lời ngắn, Tìm và sửa lỗi sai, Dịch Nhật → Việt, Dịch Việt → Nhật, Viết văn) và giới hạn chữ</td></tr>
+      <tr><td><span class="kbd">catalog</span></td><td colspan="2">Kỳ thi: chuyen / jlpt / bjt / eju. Nên điền: học viên chỉ luyện được câu thuộc kỳ thi của mình</td></tr>
+      <tr><td><span class="kbd">difficulty</span>, <span class="kbd">part</span></td><td colspan="2">Mức độ 1-5 (hoặc Cơ bản… Rất khó); nhóm câu khi tạo đề</td></tr>
+      <tr><td><span class="kbd">grammar, kanji, situation, audio_script, audio_url</span></td><td colspan="2">Không bắt buộc. audio_script: <span class="kbd">M:lời|F:lời</span>; audio_url: link ở Kho audio/ảnh</td></tr></table></div>
+      <p class="small muted">File mẫu Excel có sẵn một dòng ví dụ cho mỗi dạng bài luyện tập (điền từ, sắp xếp, dịch hai chiều, tìm lỗi, từ vựng, ngữ pháp, đọc, nghe) và trang <b>DangBai</b> giải thích cách câu được xếp vào từng ô. Tên cột tiếng Việt cũng được: “Loại câu”, “Câu hỏi”, “Đáp án 1”…, “Đáp án đúng”, “Giải thích”, “Đáp án mẫu”, “Điểm”, “Kỳ thi”. Đề dạng Word/PDF thì dùng mục <a href="#/quan-tri/tai-de">Tải đề PDF/Word</a>.</p></details>
     ${can.edit() ? `<label class="inline mt"><input type="checkbox" id="xe" checked> Tạo luôn đề thi từ các dòng trong file (bỏ tích: chỉ nhập câu vào ngân hàng)</label>
     <div id="xbox" class="card flat mt"><div class="field-row"><div style="flex:2"><label for="xt">Tên đề</label><input id="xt" maxlength="150" placeholder="Ví dụ: Đề thi N4 số 1"></div>
       <div><label for="xl">Cấp độ</label><select id="xl">${['N5', 'N4', 'N3', 'N2', 'N1'].map((l) => `<option>${l}</option>`).join('')}</select></div>
@@ -426,11 +478,18 @@ route(/^\/quan-tri\/nguoi-dung$/, async () => {
 
 /* ---- Kho audio/ảnh (AD-09) ---- */
 route(/^\/quan-tri\/media$/, async () => {
-  const list = await api('GET', '/admin/media');
-  adminShell('media', `<h1>Kho audio & hình ảnh</h1>${can.edit() ? '<input type="file" id="mu" accept=".mp3,.wav,.m4a,.ogg,.png,.jpg,.jpeg,.webp" multiple>' : ''}<div class="small muted mt">Tải lên một lần, dùng cho nhiều đề. File trùng nội dung được nhận diện tự động.</div>
+  const [list, use] = await Promise.all([api('GET', '/admin/media'), api('GET', '/admin/media/usage')]);
+  const pct = Math.min(100, Math.round(use.bytes / use.limit * 100));
+  adminShell('media', `<h1>Kho audio & hình ảnh</h1>
+  <div class="card mb"><div class="row between"><b>Dung lượng đã dùng</b><span>${mb(use.bytes)} / ${mb(use.limit)} · ${use.files} file</span></div>
+    <div class="bar mt" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Dung lượng kho"><i style="width:${pct}%"></i></div>
+    <div class="small muted mt">Audio: ${mb(use.audio)} · Ảnh và PDF: ${mb(use.bytes - use.audio)}. Mức ${mb(use.limit)} là gói miễn phí của Supabase.</div></div>
+  ${can.edit() ? `<input type="file" id="mu" accept=".mp3,.wav,.m4a,.ogg,.png,.jpg,.jpeg,.webp" multiple>
+  <label class="inline mt"><input type="checkbox" id="mu-pack" checked> Nén audio trước khi tải (MP3 48 kbps, đủ rõ cho bài nghe, nhẹ hơn 3-5 lần)</label><div id="mu-st" class="small mt" aria-live="polite"></div>` : ''}<div class="small muted mt">Tải lên một lần, dùng cho nhiều đề. File trùng nội dung được nhận diện tự động. Trong câu hỏi, bấm tải file audio cũng được nén tự động.</div>
   <div class="card tw mt"><table><tr><th>File</th><th>Xem</th><th>URL (dán vào câu hỏi)</th></tr>${list.map((m) => `<tr><td>${esc(m.filename)}<div class="small muted">${Math.round(m.size / 1024)} KB · ${fmtDate(m.created_at)}</div></td><td>${/^audio/.test(m.mime) ? `<audio controls preload="none" src="${esc(m.url)}" style="max-width:240px"></audio>` : `<img src="${esc(m.url)}" alt="" style="max-height:50px">`}</td><td><span class="kbd">${esc(m.url)}</span></td></tr>`).join('') || '<tr><td colspan="3" class="empty">Chưa có file.</td></tr>'}</table></div>`);
   const mu = $('#mu'); if (mu) mu.onchange = async () => {
-    for (const f of mu.files) { try { const r = await uploadMedia(f); toast(r.reused ? `${f.name}: đã có sẵn, dùng lại.` : `Đã tải ${f.name}.`); } catch (e) { toast(`${f.name}: ${e.message}`, true); } }
+    const st = $('#mu-st'), raw = !$('#mu-pack').checked; mu.disabled = true;
+    for (const f of mu.files) { try { const r = await uploadMedia(f, { raw, onStep: (t) => { st.textContent = t; } }); toast((r.reused ? `${f.name}: đã có sẵn, dùng lại.` : `Đã tải ${f.name}.`) + (r.packed ? ` Nén ${mb(r.packed.from)} → ${mb(r.packed.to)}.` : '')); } catch (e) { toast(`${f.name}: ${e.message}`, true); } }
     render();
   };
 }, ST);
@@ -848,7 +907,7 @@ function sheetBuilder() {
     const f = e.target.files[0]; if (!f) return;
     if (!/\.(pdf|png|jpe?g|webp)$/i.test(f.name)) { toast('Chỉ nhận file PDF hoặc ảnh png, jpg, webp.', true); e.target.value = ''; return; }
     $('#phmsg').innerHTML = 'Đang tải file lên…';
-    try { const r = await uploadMedia(f); P.doc = r.url; if (!$('#pht').value) $('#pht').value = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 150);
+    try { const r = await uploadRaw(f); P.doc = r.url; if (!$('#pht').value) $('#pht').value = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 150);
       $('#phmsg').innerHTML = `<span class="ok-text">✓ Đã tải <b>${esc(f.name)}</b>.</span> <a href="${esc(r.url)}" target="_blank" rel="noopener">Xem file</a>`; counts(); }
     catch (er) { $('#phmsg').innerHTML = `<span class="bad-text">${esc(er.message)}</span>`; }
   };

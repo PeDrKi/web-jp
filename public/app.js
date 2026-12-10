@@ -256,8 +256,14 @@ route(/^\/luyen$/, async () => {
   const opts = await api('GET', '/practice/options');
   const q = S.query;
   const levels = [...new Set(opts.map((o) => o.level))].sort().reverse();
-  view(`<h1>Luyện tập theo dạng câu</h1><p class="muted">Chọn phần và dạng câu bạn hay sai. Không giới hạn thời gian, xem đáp án ngay khi làm.</p>
+  const SKILLS = [['fill', '✏️', 'Điền từ'], ['order', '🔀', 'Sắp xếp câu'], ['vi_ja', '🇻🇳→🇯🇵', 'Dịch Việt → Nhật'], ['ja_vi', '🇯🇵→🇻🇳', 'Dịch Nhật → Việt'], ['fix', '🔍', 'Tìm lỗi sai'],
+    ['grammar', '📐', 'Ngữ pháp'], ['vocab', '🔤', 'Từ vựng'], ['reading', '📖', 'Đọc hiểu'], ['listening', '🎧', 'Nghe hiểu']];
+  const sk = SKILLS.some((s) => s[0] === q.skill) ? q.skill : '';
+  const nSkill = (k) => opts.filter((o) => o.skills.includes(k)).reduce((a, o) => a + o.n, 0);
+  view(`<h1>Luyện tập theo dạng bài</h1><p class="muted">Chọn một kỹ năng để luyện riêng. Không giới hạn thời gian, xem đáp án ngay khi làm.</p>
   ${q.grammar ? `<div class="alert info mb">Mẫu ngữ pháp: <b>${esc(q.grammar)}</b></div>` : ''}
+  <div class="skills mb">${[['', '🎯', 'Tất cả dạng']].concat(SKILLS).map(([k, ic, t]) => { const n = k ? nSkill(k) : opts.reduce((a, o) => a + o.n, 0);
+    return `<button class="skill${k === sk ? ' on' : ''}" data-skill="${k}" aria-pressed="${k === sk}" ${n ? '' : 'disabled'}><span class="ic">${ic}</span><b>${t}</b><span class="small muted">${n ? n + ' câu' : 'Chưa có câu'}</span></button>`; }).join('')}</div>
   <div class="card"><div class="field-row">
     <div><label for="p-lv">Cấp độ</label><select id="p-lv"><option value="">Tất cả</option>${levels.map((l) => `<option>${l}</option>`).join('')}</select></div>
     <div><label for="p-sec">Phần thi</label><select id="p-sec"><option value="">Tất cả</option>${Object.entries(SECTIONS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
@@ -268,7 +274,7 @@ route(/^\/luyen$/, async () => {
     <div class="row mt"><button class="primary" id="p-go">Bắt đầu</button><span class="muted small" id="p-info"></span></div></div>`);
   const refresh = () => {
     const lv = $('#p-lv').value, sec = $('#p-sec').value, df = Number($('#p-df').value), ct = $('#p-cat').value;
-    const m = opts.filter((o) => (!lv || o.level === lv) && (!sec || o.section === sec) && (!df || o.difficulty === df) && (!ct || o.catalog === ct));
+    const m = opts.filter((o) => (!sk || o.skills.includes(sk)) && (!lv || o.level === lv) && (!sec || o.section === sec) && (!df || o.difficulty === df) && (!ct || o.catalog === ct));
     const types = [...new Set(m.map((o) => o.qtype).filter(Boolean))];
     const cur = $('#p-qt').value;
     $('#p-qt').innerHTML = '<option value="">Tất cả</option>' + types.map((t) => `<option ${t === cur ? 'selected' : ''}>${esc(t)}</option>`).join('');
@@ -276,9 +282,10 @@ route(/^\/luyen$/, async () => {
   };
   $('#p-lv').onchange = $('#p-sec').onchange = $('#p-df').onchange = $('#p-cat').onchange = refresh;
   if (q.level) $('#p-lv').value = q.level; if (q.section) $('#p-sec').value = q.section; refresh();
+  $$('[data-skill]').forEach((b) => b.onclick = () => nav('/luyen' + (b.dataset.skill ? '?skill=' + b.dataset.skill : '')));
   $('#p-go').onclick = async () => {
     if (!S.user) return nav('/dang-nhap?next=' + encodeURIComponent(location.hash.slice(1)));
-    try { const a = await api('POST', '/attempts', { practice: { level: $('#p-lv').value, section: $('#p-sec').value, qtype: $('#p-qt').value, difficulty: Number($('#p-df').value) || 0, catalog: $('#p-cat').value, count: Number($('#p-n').value), grammar: q.grammar || '' } }); nav('/lam/' + a.id); } catch (e) { toast(e.message, true); }
+    try { const a = await api('POST', '/attempts', { practice: { level: $('#p-lv').value, section: $('#p-sec').value, qtype: $('#p-qt').value, difficulty: Number($('#p-df').value) || 0, catalog: $('#p-cat').value, count: Number($('#p-n').value), grammar: q.grammar || '', skill: sk } }); nav('/lam/' + a.id); } catch (e) { toast(e.message, true); }
   };
 });
 
@@ -589,9 +596,9 @@ async function commentBox(qid) {
 /* ---------- Lịch sử, thống kê (FR-13) ---------- */
 route(/^\/lich-su$/, async () => {
   const list = await api('GET', '/attempts');
-  view(`<h1>Lịch sử làm bài</h1>${list.length ? `<div class="card tw"><table><tr><th>Bài</th><th>Chế độ</th><th>Ngày</th><th>Kết quả</th><th></th></tr>${list.map((a) => `<tr><td>${esc(a.title)}</td><td>${a.mode === 'real' ? 'Thi thật' : 'Luyện'}</td><td>${fmtDate(a.submitted_at || a.started_at)}</td>
+  view(`<h1>Lịch sử làm bài</h1>${list.length ? `<div class="card tw"><table><tr><th>Bài</th><th>Chế độ</th><th>Ngày</th><th>Kết quả</th><th></th></tr>${list.map((a) => `<tr><td>${esc(a.title)}${a.locked ? ` <span class="chip" title="Đã chuyển kỳ thi: chỉ còn tên bài và điểm">Kỳ thi cũ${EXAM_KINDS[a.exam_kind] ? ': ' + EXAM_KINDS[a.exam_kind] : ''}</span>` : ''}</td><td>${a.mode === 'real' ? 'Thi thật' : 'Luyện'}</td><td>${fmtDate(a.submitted_at || a.started_at)}</td>
     <td>${a.status === 'submitted' ? `<b>${a.maxScore && a.passed != null ? `${a.score}/${a.maxScore}` : `${a.correct}/${a.total}`}</b> ${a.pending_grading ? '<span class="chip warn">Chờ chấm tự luận</span>' : a.passed != null ? `<span class="chip ${a.passed ? 'ok' : 'bad'}">${a.passed ? 'Đậu' : 'Chưa đạt'}</span>` : ''}` : '<span class="chip warn">Đang làm</span>'}</td>
-    <td><a class="btn sm" href="#/${a.status === 'submitted' ? 'ketqua' : 'lam'}/${a.id}">${a.status === 'submitted' ? 'Xem lại' : 'Làm tiếp'}</a></td></tr>`).join('')}</table></div>` : '<div class="empty">Bạn chưa làm bài nào. <a href="#/de">Chọn một đề</a> để bắt đầu.</div>'}`);
+    <td>${a.locked ? '<span class="small muted">Đã khóa</span>' : `<a class="btn sm" href="#/${a.status === 'submitted' ? 'ketqua' : 'lam'}/${a.id}">${a.status === 'submitted' ? 'Xem lại' : 'Làm tiếp'}</a>`}</td></tr>`).join('')}</table></div>` : '<div class="empty">Bạn chưa làm bài nào. <a href="#/de">Chọn một đề</a> để bắt đầu.</div>'}`);
 }, { auth: true });
 route(/^\/thong-ke$/, async () => {
   const st = await api('GET', '/stats');

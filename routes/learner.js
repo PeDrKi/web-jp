@@ -75,8 +75,8 @@ router.get('/search', wrap(async (req, res) => {
 }));
 router.get('/practice/options', wrap(async (req, res) => {
   const scope = C.scopeKind(req.user);
-  const rows = (await db.prepare(`SELECT catalog, level, section, qtype, difficulty, COUNT(*) n FROM questions WHERE status='published' AND is_sheet=0 ${scope ? 'AND catalog=?' : ''} GROUP BY catalog, level, section, qtype, difficulty`).all(...(scope ? [scope] : [])));
-  res.json(rows);
+  const rows = (await db.prepare(`SELECT catalog, level, section, qtype, etype, difficulty, blank, star, COUNT(*) n FROM (SELECT catalog, level, section, qtype, etype, difficulty, ${C.SKILL_SQL} FROM questions WHERE status='published' AND is_sheet=0 ${scope ? 'AND catalog=?' : ''}) x GROUP BY catalog, level, section, qtype, etype, difficulty, blank, star`).all(...(scope ? [scope] : [])));
+  res.json(rows.map(({ blank, star, ...o }) => ({ ...o, n: Number(o.n), skills: C.skillsOf({ ...o, blank, star }) })));
 }));
 
 // ---------------- Làm bài (FR-05..FR-10) ----------------
@@ -180,7 +180,7 @@ router.post('/attempts', A.requireUser, wrap(async (req, res) => {
     questions = await loadQuestions(ids);
     title = 'Làm lại câu sai: ' + src.title.replace(/^Làm lại câu sai: /, ''); level = src.level || '';
   } else if (practice) {
-    const { level: lv, section, qtype, count, grammar, difficulty, catalog } = practice;
+    const { level: lv, section, qtype, count, grammar, difficulty, catalog, skill } = practice;
     const where = ["status='published'", 'is_sheet=0'], args = [];
     if (lv) { where.push('level=?'); args.push(lv); }
     if (section) { where.push('section=?'); args.push(section); }
@@ -188,11 +188,12 @@ router.post('/attempts', A.requireUser, wrap(async (req, res) => {
     if (Number(difficulty)) { where.push('difficulty=?'); args.push(Number(difficulty)); }
     const cat = scope || (C.EXAM_KINDS[catalog] ? catalog : ''); attKind = cat;
     if (cat) { where.push('catalog=?'); args.push(cat); }
-    let rows = (await db.prepare(`SELECT * FROM questions WHERE ${where.join(' AND ')}`).all(...args));
+    let rows = (await db.prepare(`SELECT *, ${C.SKILL_SQL} FROM questions WHERE ${where.join(' AND ')}`).all(...args));
+    if (C.SKILLS[skill]) rows = rows.filter((r) => C.skillsOf(r).includes(skill));
     if (grammar) rows = rows.filter((r) => (j(r.tags, {}).grammar || []).includes(grammar));
     if (!rows.length) return bad(res, 'Chưa có câu hỏi phù hợp với lựa chọn của bạn.', 404);
     questions = shuffle(rows).slice(0, Math.min(Math.max(Number(count) || 10, 1), 50)).map((r) => shuffleOptions(C.rowToQuestion(r)));
-    title = `Luyện tập: ${[C.EXAM_KINDS[cat], lv, Number(difficulty) ? C.DIFFS[Number(difficulty)] : '', section ? C.SECTIONS[section] : (grammar ? '' : 'Tất cả phần'), qtype, grammar].filter(Boolean).join(' · ')}`; level = lv || '';
+    title = `Luyện tập: ${[C.SKILLS[skill], C.EXAM_KINDS[cat], lv, Number(difficulty) ? C.DIFFS[Number(difficulty)] : '', section ? C.SECTIONS[section] : (grammar || C.SKILLS[skill] ? '' : 'Tất cả phần'), qtype, grammar].filter(Boolean).join(' · ')}`; level = lv || '';
   } else return bad(res, 'Thiếu thông tin đề.');
   if (!questions.length) return bad(res, 'Đề chưa có câu hỏi đã duyệt.', 409);
   const kind = exam_id ? 'exam' : 'practice';
@@ -204,10 +205,10 @@ router.post('/attempts', A.requireUser, wrap(async (req, res) => {
 }));
 
 router.get('/attempts', A.requireUser, wrap(async (req, res) => {
-  const s = C.scopeKind(req.user);
-  const rows = (await db.prepare(`SELECT id,kind,exam_id,mode,title,level,started_at,submitted_at,status,result,deadline FROM attempts WHERE user_id=? ${s ? 'AND (exam_kind=? OR assignment_id IS NOT NULL)' : ''} ORDER BY started_at DESC LIMIT 100`).all(...(s ? [req.user.id, s] : [req.user.id])));
+  // bài của kỳ thi cũ (sau khi chuyển kỳ thi) vẫn hiện tên và điểm, nhưng khóa: không mở lại được đề và bài làm
+  const rows = (await db.prepare('SELECT id,kind,exam_id,mode,title,level,started_at,submitted_at,status,result,deadline,exam_kind,assignment_id FROM attempts WHERE user_id=? ORDER BY started_at DESC LIMIT 100').all(req.user.id));
   res.json(rows.map((r) => { const rs = j(r.result, null);
-    return { id: r.id, kind: r.kind, exam_id: r.exam_id, mode: r.mode, title: r.title, level: r.level, started_at: r.started_at,
+    return { id: r.id, exam_kind: r.exam_kind || '', locked: !seesAttempt(req.user, r), kind: r.kind, exam_id: r.exam_id, mode: r.mode, title: r.title, level: r.level, started_at: r.started_at,
       submitted_at: r.submitted_at, status: r.status, deadline: r.deadline,
       score: rs?.score ?? null, maxScore: rs?.maxScore ?? null, passed: rs?.passed ?? null, correct: rs?.correct ?? null, total: rs?.total ?? null, pending_grading: rs?.pending_grading || 0 }; }));
 }));
@@ -219,7 +220,8 @@ router.get('/attempts/:id', A.requireUser, wrap(async (req, res) => {
     if (!ok) a = null;
     else { const u = await db.prepare('SELECT name,email FROM users WHERE id=?').get(a.user_id); return res.json({ ...(await attemptView(a, { reveal: true })), review_of: u, answers_locked_until: null }); }
   }
-  if (!a || !seesAttempt(req.user, a)) return bad(res, 'Không tìm thấy bài làm.', 404);
+  if (!a) return bad(res, 'Không tìm thấy bài làm.', 404);
+  if (!seesAttempt(req.user, a)) return bad(res, 'Bài này thuộc kỳ thi cũ của bạn. Bạn chỉ xem được tên bài và điểm trong Lịch sử làm bài.', 403);
   res.json((await attemptView(a)));
 }));
 router.put('/attempts/:id/answers', A.requireUser, wrap(async (req, res) => {   // tự lưu mỗi lần chọn đáp án

@@ -196,12 +196,12 @@ function parseCSV(text) {
   if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
   return rows.filter((r) => r.some((c) => String(c).trim() !== ''));
 }
-const IMPORT_COLS = ['kind', 'level', 'section', 'qtype', 'stem', 'passage', 'option1', 'option2', 'option3', 'option4', 'answer', 'explanation', 'model_answer', 'accepted', 'points', 'grammar', 'kanji', 'situation', 'audio_script', 'difficulty', 'etype', 'max_len', 'catalog', 'part'];
+const IMPORT_COLS = ['kind', 'level', 'section', 'qtype', 'stem', 'passage', 'option1', 'option2', 'option3', 'option4', 'answer', 'explanation', 'model_answer', 'accepted', 'points', 'grammar', 'kanji', 'situation', 'audio_script', 'difficulty', 'etype', 'max_len', 'catalog', 'part', 'audio_url'];
 // Tên cột tiếng Việt cũng được chấp nhận (giảng viên dễ soạn trên Excel)
 const COL_ALIAS = { 'loai': 'kind', 'loại': 'kind', 'loại câu': 'kind', 'cap do': 'level', 'cấp độ': 'level', 'phan thi': 'section', 'phần thi': 'section', 'dạng câu': 'qtype',
   'câu hỏi': 'stem', 'nội dung': 'stem', 'đoạn văn': 'passage', 'đáp án 1': 'option1', 'đáp án 2': 'option2', 'đáp án 3': 'option3', 'đáp án 4': 'option4',
   'đáp án đúng': 'answer', 'giải thích': 'explanation', 'đáp án mẫu': 'model_answer', 'đáp án chấp nhận': 'accepted', 'điểm': 'points',
-  'mức độ': 'difficulty', 'độ khó': 'difficulty', 'dạng tự luận': 'etype', 'giới hạn chữ': 'max_len', 'giới hạn': 'max_len', 'danh mục': 'catalog', 'loại đề': 'catalog', 'nhóm': 'part', 'nhóm câu': 'part', 'phần đề': 'part', 'mondai': 'part' };
+  'mức độ': 'difficulty', 'độ khó': 'difficulty', 'dạng tự luận': 'etype', 'giới hạn chữ': 'max_len', 'giới hạn': 'max_len', 'danh mục': 'catalog', 'loại đề': 'catalog', 'nhóm': 'part', 'nhóm câu': 'part', 'phần đề': 'part', 'mondai': 'part', 'file nghe': 'audio_url', 'link audio': 'audio_url', 'kịch bản nghe': 'audio_script', 'kỳ thi': 'catalog', 'kì thi': 'catalog' };
 const parseCatalog = (v) => { const n = C.normalize(v).replace(/^thi\s+/, '').trim(); return C.EXAM_KINDS[n] ? n : ''; };
 // "Khó vừa", "3", "dịch Nhật → Việt"… → giá trị lưu trong CSDL
 const DIFF_NAMES = C.DIFFS.map((d) => C.normalize(d));
@@ -210,9 +210,9 @@ function parseEtype(v) {
   const s = String(v || '').trim(); if (C.ETYPES[s]) return s; const n = C.normalize(s);
   if (/nhat\W*(sang|->|→|-)?\W*viet|日越/.test(n)) return 'ja_vi';
   if (/viet\W*(sang|->|→|-)?\W*nhat|越日/.test(n)) return 'vi_ja';
+  if (/tra loi ngan|ngan|short/.test(n)) return 'short';   // trước "lỗi": "trả lời" cũng chứa "loi"
   if (/loi|sua|訂正/.test(n)) return 'fix';
   if (/viet van|作文|bai van/.test(n)) return 'composition';
-  if (/ngan|short/.test(n)) return 'short';
   return '';
 }
 const headKey = (h) => { const k = String(h).trim().toLowerCase(); return COL_ALIAS[k] || k; };
@@ -232,15 +232,26 @@ function importRowToQuestion(o) {
   const pts = String(o.points || '').trim();
   return { ...cleanQuestion({ kind, level: (o.level || '').trim().toUpperCase(), section: (o.section || '').trim().toLowerCase(), qtype: o.qtype, stem: o.stem, passage: o.passage,
     options: opts, answer: Number.isNaN(ans) ? -1 : ans - 1, explanation: o.explanation, audio_script: script,
-    model_answer: o.model_answer, accepted: o.accepted || '', points: pts === '' ? 1 : Number(pts),
+    model_answer: o.model_answer, accepted: o.accepted || '', points: pts === '' ? 1 : Number(pts), audio_url: /^(https?:\/\/|\/)\S+$/.test(String(o.audio_url || '').trim()) ? String(o.audio_url).trim() : '',
     difficulty: parseDiff(o.difficulty), catalog: parseCatalog(o.catalog), etype: parseEtype(o.etype), max_len: Number(String(o.max_len || '').trim() || 0),
     tags: { grammar: o.grammar || '', kanji: o.kanji || '', situation: o.situation || '' } }), ...(KIND_ALIAS[k] || !k ? {} : { kind: k }) };
 }
-const TEMPLATE_ROWS = [
-  ['mcq', 'N5', 'grammar', 'Trợ từ', 'わたしは まいにち バス＿＿ 学校へ 行きます。', '', 'で', 'を', 'に', 'が', '1', 'Dùng で để chỉ phương tiện.', '', '', '1', 'で(手段)', '', '', ''],
-  ['essay', 'N5', 'writing', 'Dịch Việt → Nhật', 'Dịch sang tiếng Nhật: "Tôi là sinh viên."', '', '', '', '', '', '', 'Mẫu câu N は N です。', 'わたしは がくせいです。', 'わたしはがくせいです|私は学生です', '2', 'は〜です', '', '', ''],
-  ['essay', 'N4', 'writing', 'Viết đoạn văn', 'Hãy viết 3-5 câu tiếng Nhật giới thiệu về gia đình bạn.', '', '', '', '', '', '', '', 'Gợi ý chấm: đủ 3 câu (4đ), đúng trợ từ (3đ), dùng đúng thể ます (3đ).', '', '10', '', '', '', ''],
+// File mẫu: mỗi dạng bài luyện tập có ít nhất một dòng ví dụ. Viết theo tên cột để không lệch cột khi IMPORT_COLS đổi.
+const TEMPLATE = [
+  { kind: 'mcq', level: 'N5', section: 'grammar', qtype: 'Trợ từ', stem: 'わたしは まいにち バス＿＿ 学校へ 行きます。', option1: 'で', option2: 'を', option3: 'に', option4: 'が', answer: 1, explanation: 'Dùng で để chỉ phương tiện.', grammar: 'で(手段)', difficulty: 'Cơ bản', catalog: 'jlpt', part: '問題1 Điền từ' },
+  { kind: 'essay', level: 'N5', section: 'vocab', qtype: 'Điền từ', stem: 'Điền từ thích hợp vào chỗ trống (bữa sáng): あさ ＿＿ を たべます。', model_answer: 'ごはん', accepted: 'ごはん|ご飯|あさごはん|朝ご飯', points: 1, difficulty: 'Cơ bản', etype: 'Trả lời ngắn', max_len: 10, catalog: 'chuyen', part: 'Phần I Điền từ' },
+  { kind: 'mcq', level: 'N4', section: 'grammar', qtype: 'Sắp xếp câu', stem: 'あの ＿＿ ＿＿ ★ ＿＿ が わたしの 兄です。', option1: 'めがね', option2: 'を', option3: 'かけている', option4: '人', answer: 3, explanation: 'Thứ tự đúng: めがね → を → かけている → 人. Ô ★ là かけている.', difficulty: 'Vừa', catalog: 'jlpt', part: '問題2 Sắp xếp câu' },
+  { kind: 'essay', level: 'N5', section: 'grammar', qtype: 'Sắp xếp câu', stem: 'Sắp xếp thành câu đúng: [ 行きます / 学校 / 毎日 / へ / わたしは ]', model_answer: 'わたしは 毎日 学校へ 行きます。', accepted: 'わたしは毎日学校へ行きます|毎日わたしは学校へ行きます', points: 2, difficulty: 'Cơ bản', etype: 'Trả lời ngắn', catalog: 'chuyen', part: 'Phần II Sắp xếp câu' },
+  { kind: 'essay', level: 'N5', section: 'writing', qtype: 'Dịch Việt → Nhật', stem: 'Dịch sang tiếng Nhật: "Tôi là sinh viên."', explanation: 'Mẫu câu N は N です。', model_answer: 'わたしは がくせいです。', accepted: 'わたしはがくせいです|私は学生です', points: 2, grammar: 'は〜です', difficulty: 'Cơ bản', etype: 'Dịch Việt → Nhật', max_len: 30, catalog: 'chuyen', part: 'Phần III Dịch câu' },
+  { kind: 'essay', level: 'N4', section: 'writing', qtype: 'Dịch Nhật → Việt', stem: 'Dịch sang tiếng Việt: 雨が降っていますから、タクシーで帰りましょう。', model_answer: 'Vì trời đang mưa nên mình về bằng taxi đi.', points: 2, grammar: '〜から,〜ましょう', difficulty: 'Vừa', etype: 'Dịch Nhật → Việt', max_len: 30, catalog: 'chuyen', part: 'Phần III Dịch câu' },
+  { kind: 'mcq', level: 'N4', section: 'grammar', qtype: 'Tìm lỗi sai', stem: 'Chọn phần bị sai: きのう __デパートで__ くつを __買いました__。__とても__ __安いでした__。', option1: 'デパートで', option2: '買いました', option3: 'とても', option4: '安いでした', answer: 4, explanation: '安い là tính từ đuôi い, quá khứ là 安かったです, không nói 安いでした.', difficulty: 'Vừa', catalog: 'chuyen', part: 'Phần IV Tìm lỗi sai' },
+  { kind: 'essay', level: 'N4', section: 'writing', qtype: 'Tìm lỗi sai', stem: 'Câu sau có một lỗi sai. Hãy viết lại câu đúng: きのうは とても 寒いでした。', model_answer: 'きのうは とても 寒かったです。', accepted: 'きのうはとても寒かったです|昨日はとても寒かったです', points: 2, difficulty: 'Vừa', etype: 'Tìm và sửa lỗi sai', max_len: 30, catalog: 'chuyen', part: 'Phần IV Tìm lỗi sai' },
+  { kind: 'mcq', level: 'N5', section: 'vocab', qtype: 'Cách đọc Kanji', stem: '__学校__ の 読み方は どれですか。', option1: 'がっこう', option2: 'がこう', option3: 'かっこう', option4: 'がっこ', answer: 1, explanation: '学校 đọc là がっこう (trường học).', kanji: '学校', difficulty: 'Cơ bản', catalog: 'jlpt', part: '問題3 Từ vựng' },
+  { kind: 'mcq', level: 'N5', section: 'reading', qtype: 'Đọc hiểu ngắn', passage: 'きょうは 日曜日です。わたしは 友だちと こうえんへ 行きました。こうえんで サッカーを しました。', stem: 'わたしは こうえんで 何を しましたか。', option1: 'サッカー', option2: 'テニス', option3: 'さんぽ', option4: 'かいもの', answer: 1, explanation: 'Đoạn văn viết こうえんで サッカーを しました.', difficulty: 'Cơ bản', catalog: 'jlpt', part: '問題4 Đọc hiểu' },
+  { kind: 'mcq', level: 'N5', section: 'listening', qtype: 'Nghe hội thoại', stem: '男の人は あした 何時に 来ますか。', option1: '8時', option2: '9時', option3: '10時', option4: '11時', answer: 2, explanation: 'Người nam nói 9時に 来ます.', audio_script: 'F:あした 何時に 来ますか。|M:9時に 来ます。', difficulty: 'Cơ bản', catalog: 'jlpt', part: '問題5 Nghe hiểu' },
+  { kind: 'essay', level: 'N4', section: 'writing', qtype: 'Viết đoạn văn', stem: 'Hãy viết 3-5 câu tiếng Nhật giới thiệu về gia đình bạn.', model_answer: 'Gợi ý chấm: đủ 3 câu (4đ), đúng trợ từ (3đ), dùng đúng thể ます (3đ).', points: 10, difficulty: 'Khó vừa', etype: 'Viết văn', max_len: 200, catalog: 'chuyen', part: 'Phần V Viết' },
 ];
+const TEMPLATE_ROWS = TEMPLATE.map((o) => IMPORT_COLS.map((c) => o[c] ?? ''));
 router.get('/import/template.csv', (_req, res) => {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="mau-nhap-cau-hoi.csv"');
@@ -249,25 +260,46 @@ router.get('/import/template.csv', (_req, res) => {
 });
 router.get('/import/template.xlsx', (_req, res) => {
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([IMPORT_COLS, ...TEMPLATE_ROWS]), 'CauHoi');
+  const ws = XLSX.utils.aoa_to_sheet([IMPORT_COLS, ...TEMPLATE_ROWS]);
+  ws['!cols'] = IMPORT_COLS.map((c) => ({ wch: ['stem', 'passage', 'explanation', 'model_answer'].includes(c) ? 40 : ['accepted', 'audio_script', 'part', 'qtype'].includes(c) ? 22 : 10 }));
+  XLSX.utils.book_append_sheet(wb, ws, 'CauHoi');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
     ['Cột', 'Bắt buộc', 'Ý nghĩa'],
     ['kind', 'không', 'mcq = trắc nghiệm (mặc định), essay = tự luận. Viết "trắc nghiệm"/"tự luận" cũng được.'],
     ['level', 'có', 'N5, N4, N3, N2, N1'],
-    ['section', 'có', 'vocab, grammar, reading, listening, conversation, writing (viết / tự luận)'],
-    ['qtype', 'không', 'Dạng câu tự đặt, ví dụ: Trợ từ, Dịch câu, Viết đoạn văn'],
-    ['stem', 'có', 'Nội dung câu hỏi. Furigana: {漢字|かんじ}, gạch chân: __chữ__'],
-    ['passage', 'không', 'Đoạn văn / ngữ cảnh dùng chung'],
+    ['section', 'có', 'vocab (từ vựng), grammar (ngữ pháp), reading (đọc hiểu), listening (nghe), conversation (hội thoại), writing (viết / tự luận)'],
+    ['qtype', 'không', 'Tên dạng câu tự đặt, ví dụ: Trợ từ, Sắp xếp câu, Tìm lỗi sai, Dịch Việt → Nhật. Dùng để xếp câu vào ô luyện tập (xem trang DangBai)'],
+    ['stem', 'có', 'Nội dung câu hỏi. Chỗ trống: ＿＿ hoặc （　）. Ô sắp xếp: ★. Furigana: {漢字|かんじ}, gạch chân: __chữ__'],
+    ['passage', 'không', 'Đoạn văn / ngữ cảnh dùng chung (đọc hiểu)'],
     ['option1..option4', 'trắc nghiệm', 'Các phương án (2-4, có thể thêm option5, option6). Bỏ trống với câu tự luận'],
     ['answer', 'trắc nghiệm', 'Số thứ tự phương án đúng (1-4)'],
     ['explanation', 'trắc nghiệm', 'Giải thích tiếng Việt (tự luận: không bắt buộc)'],
-    ['model_answer', 'tự luận', 'Đáp án mẫu / hướng dẫn chấm, chỉ người học thấy sau khi nộp'],
-    ['accepted', 'không', 'Câu trả lời ngắn được chấp nhận, cách nhau bởi |. Nếu khớp, hệ thống tự chấm đủ điểm; không khớp thì giảng viên chấm tay'],
+    ['model_answer', 'tự luận', 'Đáp án mẫu / hướng dẫn chấm, người học chỉ thấy sau khi nộp'],
+    ['accepted', 'không', 'Câu trả lời được chấp nhận, cách nhau bởi |. Khớp thì tự chấm đủ điểm (không phân biệt khoảng trắng, dấu câu, hiragana/katakana); không khớp thì giảng viên chấm tay'],
     ['points', 'không', 'Điểm tối đa của câu (1-100, mặc định 1)'],
     ['grammar, kanji, situation', 'không', 'Thẻ phân loại, cách nhau dấu phẩy'],
-    ['audio_script', 'câu nghe', 'Kịch bản nghe: M:lời|F:lời'],
+    ['audio_script', 'câu nghe', 'Kịch bản nghe: M:lời|F:lời (M = nam, F = nữ). Câu nghe cần audio_script hoặc audio_url'],
+    ['audio_url', 'không', 'Link file nghe (bắt đầu bằng https:// hoặc /). Lấy link ở Quản trị → Kho audio/ảnh'],
+    ['difficulty', 'không', 'Mức độ: 1-5 hoặc Cơ bản, Vừa, Khó vừa, Khó, Rất khó. Bỏ trống = chưa xếp mức'],
+    ['etype', 'tự luận', 'Kiểu tự luận: Trả lời ngắn, Tìm và sửa lỗi sai, Dịch Nhật → Việt, Dịch Việt → Nhật, Viết văn'],
+    ['max_len', 'không', 'Giới hạn độ dài câu trả lời tự luận (dịch sang tiếng Việt: số từ; viết tiếng Nhật: số chữ). 0 hoặc trống = không giới hạn'],
+    ['catalog', 'nên có', 'Kỳ thi: chuyen (Thi chuyên), jlpt, bjt, eju. Học viên chỉ thấy câu thuộc kỳ thi của mình; câu bỏ trống cột này học viên không luyện được. JLPT, BJT chỉ có trắc nghiệm'],
     ['part', 'không', 'Tên nhóm câu trong đề, ví dụ "問題1 Kanji". Khi tạo đề, các dòng cùng nhóm nằm chung một phần; bỏ trống thì nhóm theo cột section'],
   ]), 'HuongDan');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    ['Ô luyện tập', 'Câu được xếp vào ô này khi', 'Dòng ví dụ ở trang CauHoi'],
+    ['Điền từ', 'stem có chỗ trống ＿＿ hoặc （　）, hoặc etype = Trả lời ngắn, hoặc qtype có chữ "điền", "trợ từ", "chọn từ"', 'dòng 2, 3'],
+    ['Sắp xếp câu', 'stem có dấu ★ (kiểu JLPT), hoặc qtype có chữ "sắp xếp"', 'dòng 4, 5'],
+    ['Dịch Việt → Nhật', 'etype = Dịch Việt → Nhật, hoặc qtype "Dịch Việt → Nhật"', 'dòng 6'],
+    ['Dịch Nhật → Việt', 'etype = Dịch Nhật → Việt, hoặc qtype "Dịch Nhật → Việt"', 'dòng 7'],
+    ['Tìm lỗi sai', 'etype = Tìm và sửa lỗi sai, hoặc qtype có chữ "lỗi"', 'dòng 8, 9'],
+    ['Từ vựng', 'section = vocab', 'dòng 3, 10'],
+    ['Ngữ pháp', 'section = grammar', 'dòng 2, 4, 5, 8'],
+    ['Đọc hiểu', 'section = reading', 'dòng 11'],
+    ['Nghe hiểu', 'section = listening', 'dòng 12'],
+    [],
+    ['Một câu có thể nằm ở nhiều ô, ví dụ câu ngữ pháp có chỗ trống thuộc cả Điền từ và Ngữ pháp. Xóa các dòng ví dụ trước khi nhập đề thật.'],
+  ]), 'DangBai');
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', 'attachment; filename="mau-nhap-cau-hoi.xlsx"');
   res.send(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
@@ -865,6 +897,11 @@ router.post('/media/commit', A.requireRole(...AUTHORS), wrap(async (req, res) =>
   const r = await db.prepare('INSERT INTO media(sha256,filename,mime,size,path,url,created_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(sha256) DO NOTHING').run(f.sha, f.name, MIME[f.ext], got || f.size, f.p, Store.publicUrl(f.p), now());
   m = await db.prepare('SELECT * FROM media WHERE sha256=?').get(f.sha);
   res.json(mediaOut(m, !r.lastInsertRowid));
+}));
+const STORAGE_LIMIT = Number(process.env.STORAGE_LIMIT_MB || 1024) * 1048576;   // gói miễn phí Supabase: 1 GB
+router.get('/media/usage', wrap(async (_req, res) => {
+  const r = await db.prepare("SELECT COUNT(*) n, COALESCE(SUM(size),0) b, COALESCE(SUM(CASE WHEN mime LIKE 'audio/%' THEN size ELSE 0 END),0) a FROM media").get();
+  res.json({ files: Number(r.n), bytes: Number(r.b), audio: Number(r.a), limit: STORAGE_LIMIT });
 }));
 router.get('/media', wrap(async (_req, res) => res.json((await db.prepare('SELECT id,filename,mime,size,path,url,created_at FROM media ORDER BY id DESC LIMIT 200').all()).map((m) => ({ ...m, url: mediaUrl(m) })))));
 

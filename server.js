@@ -39,7 +39,8 @@ app.use('/api/admin', admin);
 app.use('/api', extra);
 app.use('/api', learner);
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Không tìm thấy.' }));
-app.use('/uploads', express.static(admin.upDir, { maxAge: '7d', setHeaders: (r) => r.setHeader('Content-Disposition', 'inline') }));
+app.use('/uploads', express.static(admin.upDir, { maxAge: '365d', immutable: true, setHeaders: (r) => r.setHeader('Content-Disposition', 'inline') }));
+app.get('/vendor/lame.min.js', (_req, res) => res.sendFile(require.resolve('lamejs/lame.min.js'), { maxAge: '30d' }));   // nén audio MP3 trên trình duyệt (Kho audio)
 app.use('/vendor/pdfjs', express.static(path.join(path.dirname(require.resolve('pdfjs-dist/package.json')), 'build'), { maxAge: '30d' }));   // xem đề PDF trên điện thoại
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 app.use((err, _req, res, _next) => { console.error(err); res.status(500).json({ error: 'Lỗi máy chủ.' }); });

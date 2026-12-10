@@ -93,6 +93,15 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++
   console.log('Luyện tập theo phần / dạng câu');
   r = await call('u', 'POST', '/attempts', { practice: { level: 'N5', section: 'grammar', qtype: 'Trợ từ', count: 10 } }); const pr = r.d;
   ok(r.s === 200 && pr.questions.every((q) => q.section === 'grammar'), 'luyện theo dạng câu Trợ từ');
+  console.log('Luyện tập theo dạng bài (kỹ năng lẻ)');
+  { const C = require('../lib/content');
+    ok(C.skillsOf({ section: 'grammar', blank: true }).join() === 'fill,grammar', 'câu ngữ pháp có chỗ trống thuộc cả Điền từ và Ngữ pháp');
+    ok(C.skillsOf({ section: 'writing', etype: 'vi_ja' }).includes('vi_ja') && C.skillsOf({ section: 'writing', etype: 'ja_vi' }).includes('ja_vi'), 'nhận dạng dịch hai chiều theo kiểu tự luận');
+    ok(C.skillsOf({ qtype: 'Sắp xếp câu' }).includes('order') && C.skillsOf({ star: true }).includes('order') && C.skillsOf({ qtype: 'Tìm lỗi sai' }).includes('fix'), 'nhận dạng Sắp xếp và Tìm lỗi theo tên dạng câu');
+    r = await call('u', 'GET', '/practice/options'); ok(r.d.every((o) => Array.isArray(o.skills)) && r.d.some((o) => o.skills.includes('fill')), 'danh sách luyện tập kèm dạng bài');
+    r = await call('u', 'POST', '/attempts', { practice: { skill: 'fill', count: 50 } });
+    ok(r.s === 200 && r.d.title.startsWith('Luyện tập: Điền từ') && r.d.questions.every((q) => /＿|（　）|\(　\)/.test(q.stem) || /điền|trợ từ|chọn từ/i.test(q.qtype)), 'luyện riêng dạng Điền từ');
+    r = await call('u', 'POST', '/attempts', { practice: { skill: 'listening', count: 5 } }); ok(r.s === 200 && r.d.questions.every((q) => q.section === 'listening'), 'luyện riêng Nghe hiểu'); }
   r = await call('u', 'POST', `/attempts/${pr.id}/check`, { qid: pr.questions[0].id }); ok(r.s === 200 && r.d.explanation, 'chế độ luyện xem được đáp án từng câu');
   r = await call('u', 'POST', '/attempts', { exam_id: ex.id, mode: 'practice', sections: ['grammar'] }); ok(r.s === 200 && r.d.questions.every((q) => q.section === 'grammar') && !r.d.deadline, 'làm theo phần, không giới hạn thời gian');
 
@@ -244,7 +253,25 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++
   const impIds = r.d.ids || [];
   r = await call('gv', 'POST', '/admin/import/questions', Buffer.from('kind,level,section,stem,option1,option2,answer\nessay,N5,writing,"Thiếu đáp án mẫu",,,\nxyz,N5,vocab,abc,a,b,1\n'), { 'content-type': 'text/csv' });
   ok(r.s === 422 && r.d.errors.length === 2, 'file có câu tự luận thiếu đáp án mẫu / loại sai -> báo lỗi từng dòng, không nhập');
+  r = await call('gv', 'GET', '/admin/media/usage'); ok(r.s === 200 && r.d.limit > 0 && r.d.bytes >= r.d.audio, 'xem dung lượng kho audio/ảnh');
+  { const lr = await fetch(base.replace(/\/api$/, '') + '/vendor/lame.min.js'); ok(lr.status === 200 && (await lr.text()).includes('Mp3Encoder'), 'có bộ nén MP3 cho trình duyệt'); }
   r = await call('gv', 'GET', '/admin/import/template.xlsx'); ok(r.s === 200, 'tải file mẫu Excel');
+  { // file mẫu tải về phải nhập lại được nguyên vẹn, và phủ đủ 9 dạng bài luyện tập
+    const buf = Buffer.from(await (await fetch(base + '/admin/import/template.xlsx', { headers: { cookie: jar.gv } })).arrayBuffer());
+    const tw = XLSX.read(buf, { type: 'buffer' }); ok(['CauHoi', 'HuongDan', 'DangBai'].every((n) => tw.SheetNames.includes(n)), 'file mẫu có trang câu hỏi, hướng dẫn và dạng bài');
+    const C = require('../lib/content'); const SQLM = (st) => ({ blank: /＿|（　）|\(　\)/.test(st), star: st.includes('★') });
+    const tq = XLSX.utils.sheet_to_json(tw.Sheets.CauHoi, { defval: '' });
+    const etOf = { 'Trả lời ngắn': 'short', 'Tìm và sửa lỗi sai': 'fix', 'Dịch Nhật → Việt': 'ja_vi', 'Dịch Việt → Nhật': 'vi_ja', 'Viết văn': 'composition' };
+    const covered = new Set(tq.flatMap((o) => C.skillsOf({ ...o, etype: etOf[o.etype] || '', ...SQLM(o.stem) })));
+    ok(Object.keys(C.SKILLS).every((k) => covered.has(k)), 'file mẫu có ví dụ cho đủ 9 dạng bài');
+    ok(tq.every((o) => C.EXAM_KINDS[o.catalog]), 'mọi dòng mẫu đều có kỳ thi');
+    r = await call('gv', 'POST', '/admin/import/questions', buf, { 'content-type': 'application/octet-stream' }); ok(r.s === 200 && r.d.imported === tq.length, 'nhập lại file mẫu Excel không lỗi');
+    const csvT = await (await fetch(base + '/admin/import/template.csv', { headers: { cookie: jar.gv } })).text();
+    r = await call('gv', 'POST', '/admin/import/questions', Buffer.from(csvT), { 'content-type': 'text/csv' }); ok(r.s === 200 && r.d.imported === tq.length, 'nhập lại file mẫu CSV không lỗi');
+    const tid = r.d.ids[r.d.ids.length - 2]; const tqq = await call('gv', 'GET', `/admin/questions/${tid}`);
+    ok(tqq.d.section === 'listening' && tqq.d.audio_script.length === 2, 'dòng mẫu câu nghe giữ kịch bản audio');
+    const allIds = r.d.ids; const ex1 = await call('gv', 'GET', `/admin/questions/${allIds[4]}`); ok(ex1.d.etype === 'vi_ja' && ex1.d.max_len === 30 && ex1.d.catalog === 'chuyen', 'dòng mẫu dịch giữ kiểu tự luận, giới hạn chữ, kỳ thi');
+  }
   const wb2 = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb2, XLSX.utils.aoa_to_sheet([['kind', 'level', 'section', 'stem', 'model_answer', 'points'], ['essay', 'N4', 'writing', 'Viết về sở thích', 'Gợi ý: dùng 〜のが好きです', 5]]), 'S');
   r = await call('gv', 'POST', '/admin/import/questions', XLSX.write(wb2, { type: 'buffer', bookType: 'xlsx' }), { 'content-type': 'application/octet-stream' }); ok(r.s === 200 && r.d.essay === 1, 'tải XLSX câu tự luận');
   // tạo đề giảng viên thang 10
@@ -468,11 +495,11 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++
   r = await call('kx', 'GET', '/attempts'); ok(r.d.some((a) => a.id === kxA), 'lịch sử có bài vừa làm');
   r = await call('adm', 'PATCH', `/admin/users/${kxId}`, { exam_kind: 'chuyen' }); ok(r.s === 200, 'quản trị viên chuyển sang Thi chuyên');
   r = await call('kx', 'GET', '/me'); ok(r.d.exam_kind === 'chuyen', 'tài khoản đã chuyển kỳ thi');
-  r = await call('kx', 'GET', '/attempts'); ok(!r.d.some((a) => a.id === kxA), 'sau khi chuyển, bài làm kỳ thi cũ bị ẩn');
-  r = await call('kx', 'GET', `/attempts/${kxA}`); ok(r.s === 404, 'không mở được bài làm kỳ thi cũ');
+  r = await call('kx', 'GET', '/attempts'); const old = r.d.find((a) => a.id === kxA); ok(old && old.locked && old.exam_kind === 'jlpt' && old.title, 'sau khi chuyển, bài kỳ thi cũ vẫn có tên và điểm nhưng bị khóa');
+  r = await call('kx', 'GET', `/attempts/${kxA}`); ok(r.s === 403 && /kỳ thi cũ/.test(r.d.error), 'không mở lại được đề/bài làm kỳ thi cũ');
   r = await call('kx', 'GET', '/stats'); ok(!r.d.history.some((h) => h.id === kxA), 'thống kê không tính kỳ thi cũ');
   r = await call('kx', 'GET', '/exams'); ok(r.d.length > 0 && r.d.every((e) => e.exam_kind === 'chuyen'), 'giờ chỉ thấy đề Thi chuyên');
-  r = await call('adm', 'PATCH', `/admin/users/${kxId}`, { exam_kind: 'jlpt' }); r = await call('kx', 'GET', '/attempts'); ok(r.d.some((a) => a.id === kxA), 'chuyển về thì bài làm cũ hiện lại (không bị xóa)');
+  r = await call('adm', 'PATCH', `/admin/users/${kxId}`, { exam_kind: 'jlpt' }); r = await call('kx', 'GET', '/attempts'); ok(r.d.some((a) => a.id === kxA && !a.locked), 'chuyển về thì bài làm cũ mở lại được (không bị xóa)');
   r = await call('hv', 'GET', '/exams'); ok(new Set(r.d.map((e) => e.exam_kind)).size > 1, 'học viên cũ chưa chọn kỳ thi vẫn thấy tất cả');
   r = await call('adm', 'POST', '/admin/users', { email: 'kz@x.vn', password: 'matkhau123', role: 'learner', exam_kind: 'eju' }); r = await call('adm', 'GET', '/admin/users?q=kz@x'); ok(r.d[0]?.exam_kind === 'eju', 'quản trị viên tạo học viên với kỳ thi');
 

@@ -46,3 +46,28 @@ Vào **Quản trị → Tải đề lên (Excel/CSV)**, tải file mẫu, điề
 - Bài giảng viên **giao cho lớp** vẫn làm được và xem được dù thuộc kỳ thi khác.
 - Câu hỏi chưa có **Danh mục** ("Chưa xếp") không hiện ở phần Luyện tập của học viên đã chọn kỳ thi. Hãy gán danh mục cho câu hỏi tự soạn (câu thuộc đề thì tự lấy danh mục của đề).
 - Bài đời sống, ngữ pháp, khóa học, flashcard và chép chính tả dùng chung cho mọi kỳ thi.
+
+## Luyện tập theo dạng bài
+
+Trang Luyện tập có 9 ô kỹ năng để học viên luyện riêng từng dạng. Câu hỏi được xếp vào dạng tự động, giảng viên không cần làm gì thêm, chỉ cần đặt đúng phần thi, kiểu tự luận hoặc tên dạng câu:
+
+| Dạng bài | Câu được tính vào khi |
+|---|---|
+| Điền từ | Đề có chỗ trống `＿＿` hoặc `（　）`, hoặc tự luận "Trả lời ngắn", hoặc tên dạng câu có "điền", "trợ từ", "chọn từ" |
+| Sắp xếp câu | Đề có dấu `★`, hoặc tên dạng câu có "sắp xếp" / 並べ替え |
+| Dịch Việt → Nhật, Dịch Nhật → Việt | Tự luận kiểu dịch tương ứng, hoặc tên dạng câu "Dịch Việt sang Nhật" / "Dịch Nhật sang Việt" |
+| Tìm lỗi sai | Tự luận "Tìm và sửa lỗi sai", hoặc tên dạng câu có "lỗi" |
+| Ngữ pháp, Từ vựng, Đọc hiểu, Nghe hiểu | Theo phần thi của câu |
+
+Một câu có thể thuộc nhiều dạng, ví dụ câu ngữ pháp có chỗ trống thuộc cả Điền từ và Ngữ pháp. Ô nào chưa có câu sẽ mờ đi.
+
+### File mẫu Excel/CSV
+
+File mẫu (Quản trị → Tải đề Excel/CSV → Tải file mẫu) có 12 dòng ví dụ, mỗi dạng bài ít nhất một dòng, cả trắc nghiệm lẫn tự luận, có điền sẵn kỳ thi, mức độ, kiểu tự luận, giới hạn chữ và nhóm câu. File Excel có thêm trang **HuongDan** (ý nghĩa từng cột) và **DangBai** (câu được xếp vào ô luyện tập nào). Nhập lại nguyên file mẫu không bị lỗi. Cột mới `audio_url`: link file nghe lấy ở Kho audio/ảnh.
+
+## Lưu trữ audio
+
+- File audio được **nén ngay trên trình duyệt** trước khi tải lên: MP3 mono 48 kbps, 24 kHz (đủ rõ cho bài nghe). Bài nghe khoảng 0,35 MB/phút thay vì 1-2 MB/phút, nên gói Supabase miễn phí 1 GB chứa được khoảng 45 giờ audio. Bỏ tích "Nén audio" ở Kho audio/ảnh nếu muốn giữ bản gốc. File dài hơn 30 phút hoặc đã nhẹ sẵn thì giữ nguyên.
+- File trùng nội dung chỉ lưu một lần. Tên file là mã băm nội dung nên trình duyệt được giữ bản đã tải 1 năm: học viên nghe lại không tốn thêm băng thông.
+- Kho audio/ảnh hiện dung lượng đã dùng so với 1 GB (đổi mức bằng biến môi trường `STORAGE_LIMIT_MB`).
+- File đã tải trước đây không tự nén lại. Muốn nén thì tải lại file gốc rồi thay link trong câu hỏi.

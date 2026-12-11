@@ -7,7 +7,7 @@ const SECTIONS = { vocab: 'Văn tự - từ vựng', conversation: 'Hội thoạ
 const ETYPES = { short: 'Trả lời ngắn', fix: 'Tìm và sửa lỗi sai', ja_vi: 'Dịch Nhật → Việt', vi_ja: 'Dịch Việt → Nhật', composition: 'Viết văn (作文)' };
 const SKILLS = { fill: 'Điền từ', order: 'Sắp xếp câu', vi_ja: 'Dịch Việt → Nhật', ja_vi: 'Dịch Nhật → Việt', fix: 'Tìm lỗi sai', grammar: 'Ngữ pháp', vocab: 'Từ vựng', reading: 'Đọc hiểu', listening: 'Nghe hiểu' };
 const DIFFS = ['Chưa xếp mức', 'Cơ bản', 'Vừa', 'Khó vừa', 'Khó', 'Rất khó'];
-const EXAM_KINDS = { chuyen: 'Thi chuyên', jlpt: 'JLPT', bjt: 'BJT', eju: 'EJU' };
+const EXAM_KINDS = { chuyen: 'Thi chuyên THCS', chuyen_thpt: 'Thi chuyên THPT', jlpt: 'JLPT', bjt: 'BJT', eju: 'EJU' };
 const MCQ_ONLY = ['jlpt', 'bjt'];
 // kỳ thi của học viên (rỗng: nhân sự hoặc học viên cũ chưa chọn, thấy tất cả)
 const myKind = () => (S.user && S.user.role === 'learner' && EXAM_KINDS[S.user.exam_kind] ? S.user.exam_kind : '');
@@ -215,7 +215,7 @@ function planCard(p) {
 }
 
 /* ---------- Kho đề (FR-03, FR-04) ---------- */
-const examCard = (e) => `<a class="card" href="#/de/${e.id}"><div class="row between"><span class="row" style="gap:6px"><span class="chip ${e.exam_kind === 'chuyen' ? 'verm' : ''}">${EXAM_KINDS[e.exam_kind] || ''} ${esc(e.level)}</span>${diffChip(e.difficulty)}</span><span class="small muted">${e.duration_min} phút · ${e.question_count} câu</span></div>
+const examCard = (e) => `<a class="card" href="#/de/${e.id}"><div class="row between"><span class="row" style="gap:6px"><span class="chip ${/^chuyen/.test(e.exam_kind) ? 'verm' : ''}">${EXAM_KINDS[e.exam_kind] || ''} ${esc(e.level)}</span>${diffChip(e.difficulty)}</span><span class="small muted">${e.duration_min} phút · ${e.question_count} câu</span></div>
   <h3 class="mt">${esc(e.title)}</h3><div class="row">${partChips(e.sections)}</div></a>`;
 // Thẻ đề trong Kho đề: gộp các phần cùng tiền tố (vd "文字語彙 問題1…", "文字語彙 問題2…" → "文字語彙 (21)"),
 // tên dài thì cắt bớt (tên đầy đủ ở trang chi tiết đề), tối đa 4 nhãn.
@@ -256,7 +256,7 @@ route(/^\/de\/(\d+)$/, async (id) => {
   if (!e) return view('<div class="empty">Không tìm thấy đề.</div>');
   view(`<a href="#/de" class="small">← Kho đề</a><h1 class="mt">${esc(e.title)}</h1>
   <p class="muted">${esc(e.description)}</p>
-  <div class="card"><div class="row between"><div><b>${e.question_count} câu · ${e.duration_min} phút</b></div><span class="row" style="gap:6px"><span class="chip ${e.exam_kind === 'chuyen' ? 'verm' : ''}">${EXAM_KINDS[e.exam_kind] || ''} ${esc(e.level)}</span>${diffChip(e.difficulty)}</span></div>
+  <div class="card"><div class="row between"><div><b>${e.question_count} câu · ${e.duration_min} phút</b></div><span class="row" style="gap:6px"><span class="chip ${/^chuyen/.test(e.exam_kind) ? 'verm' : ''}">${EXAM_KINDS[e.exam_kind] || ''} ${esc(e.level)}</span>${diffChip(e.difficulty)}</span></div>
     <table class="mt"><tr><th>Phần thi</th><th>Số câu</th><th></th></tr>${e.sections.map((s) => `<tr><td>${esc(SECTIONS[s.key] || s.name)}</td><td>${s.count}</td><td><button class="sm" data-sec="${s.key}">Luyện riêng phần này</button></td></tr>`).join('')}</table></div>
   <div class="grid g2 mt">
     <div class="card"><h3>Thi thật</h3><p class="muted small">Có đồng hồ đếm ngược. Hết giờ tự nộp. Phần nghe chỉ nghe một lần, không xem đáp án trước khi nộp. Rời tab sẽ bị cảnh báo.</p><button class="accent" id="go-real">Bắt đầu thi</button></div>

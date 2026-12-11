@@ -578,6 +578,16 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++
   for (let i = 0; i < 9; i++) await call('x', 'POST', '/auth/login', { email: 'zz@zz.vn', password: 'sai' });
   r = await call('x', 'POST', '/auth/login', { email: 'zz@zz.vn', password: 'sai' }); ok(r.s === 429, 'giới hạn thử đăng nhập sai');
 
+  console.log('Thi chuyên THCS / THPT');
+  { const X = require('xlsx'); const wb = X.utils.book_new();
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['kind', 'level', 'section', 'stem', 'model_answer', 'catalog', 'part'], ['essay', 'N4', 'writing', 'Dịch: 私は学生です。', 'Tôi là sinh viên.', 'Thi chuyên THPT', 'Phần 1']]), 'S');
+    r = await call('adm', 'POST', '/admin/import/questions?exam=1&title=De%20chuyen%20THPT&level=N4&minutes=30&scale=10&publish=1', X.write(wb, { type: 'buffer', bookType: 'xlsx' }), { 'content-type': 'application/octet-stream' });
+    ok(r.s === 200 && r.d.exam_id, 'nhập đề có cột kỳ thi "Thi chuyên THPT"'); const thpt = r.d.exam_id;
+    r = await call('t3', 'POST', '/auth/register', { exam_kind: 'chuyen_thpt', email: 'thpt@x.vn', password: 'matkhau123' }); ok(r.s === 200 && r.d.exam_kind === 'chuyen_thpt', 'đăng ký chọn Thi chuyên THPT');
+    r = await call('t3', 'GET', '/exams'); ok(r.d.some((e) => e.id === thpt) && r.d.every((e) => e.exam_kind === 'chuyen_thpt'), 'học viên THPT chỉ thấy đề THPT');
+    r = await call('hv2', 'POST', '/auth/register', { exam_kind: 'chuyen', email: 'thcs@x.vn', password: 'matkhau123' });
+    r = await call('hv2', 'GET', '/exams'); ok(!r.d.some((e) => e.id === thpt), 'học viên THCS không thấy đề THPT'); }
+
   console.log('Quản trị cao nhất (ẩn)');
   r = await call('sx', 'POST', '/auth/register', { exam_kind: 'jlpt', email: 'boss@test.vn', password: 'keodanhtruoc1' });   // ai đó đăng ký trước email này
   process.env.SUPER_ADMIN_EMAIL = 'Boss@test.vn'; process.env.SUPER_ADMIN_PASSWORD = 'Sieu@quan2026';

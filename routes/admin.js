@@ -226,7 +226,8 @@ const COL_ALIAS = { 'loai': 'kind', 'loại': 'kind', 'loại câu': 'kind', 'ca
   'câu hỏi': 'stem', 'nội dung': 'stem', 'đoạn văn': 'passage', 'đáp án 1': 'option1', 'đáp án 2': 'option2', 'đáp án 3': 'option3', 'đáp án 4': 'option4',
   'đáp án đúng': 'answer', 'giải thích': 'explanation', 'đáp án mẫu': 'model_answer', 'đáp án chấp nhận': 'accepted', 'điểm': 'points',
   'mức độ': 'difficulty', 'độ khó': 'difficulty', 'dạng tự luận': 'etype', 'giới hạn chữ': 'max_len', 'giới hạn': 'max_len', 'danh mục': 'catalog', 'loại đề': 'catalog', 'nhóm': 'part', 'nhóm câu': 'part', 'phần đề': 'part', 'mondai': 'part', 'file nghe': 'audio_url', 'hình ảnh': 'image_url', 'ảnh': 'image_url', 'hình': 'image_url', 'link ảnh': 'image_url', 'link audio': 'audio_url', 'kịch bản nghe': 'audio_script', 'kỳ thi': 'catalog', 'kì thi': 'catalog' };
-const parseCatalog = (v) => { const n = C.normalize(v).replace(/^thi\s+/, '').trim(); return C.EXAM_KINDS[n] ? n : ''; };
+const CAT_ALIAS = { 'chuyen thcs': 'chuyen', thcs: 'chuyen', 'chuyen thpt': 'chuyen_thpt', thpt: 'chuyen_thpt' };
+const parseCatalog = (v) => { const n = C.normalize(v).replace(/^thi\s+/, '').replace(/[\s_-]+/g, ' ').trim(); const k = CAT_ALIAS[n] || n.replace(/ /g, '_'); return C.EXAM_KINDS[k] ? k : ''; };
 // "Khó vừa", "3", "dịch Nhật → Việt"… → giá trị lưu trong CSDL
 const DIFF_NAMES = C.DIFFS.map((d) => C.normalize(d));
 const parseDiff = (v) => { const s = String(v ?? '').trim(); if (/^[0-5]$/.test(s)) return Number(s); const i = DIFF_NAMES.indexOf(C.normalize(s)); return i > 0 ? i : 0; };
@@ -308,7 +309,7 @@ router.get('/import/template.xlsx', (_req, res) => {
     ['difficulty', 'không', 'Mức độ: 1-5 hoặc Cơ bản, Vừa, Khó vừa, Khó, Rất khó. Bỏ trống = chưa xếp mức'],
     ['etype', 'tự luận', 'Kiểu tự luận: Trả lời ngắn, Tìm và sửa lỗi sai, Dịch Nhật → Việt, Dịch Việt → Nhật, Viết văn'],
     ['max_len', 'không', 'Giới hạn độ dài câu trả lời tự luận (dịch sang tiếng Việt: số từ; viết tiếng Nhật: số chữ). 0 hoặc trống = không giới hạn'],
-    ['catalog', 'nên có', 'Kỳ thi: chuyen (Thi chuyên), jlpt, bjt, eju. Học viên chỉ thấy câu thuộc kỳ thi của mình; câu bỏ trống cột này học viên không luyện được. JLPT, BJT chỉ có trắc nghiệm'],
+    ['catalog', 'nên có', 'Kỳ thi: chuyen (Thi chuyên THCS), chuyen_thpt (Thi chuyên THPT), jlpt, bjt, eju. Học viên chỉ thấy câu thuộc kỳ thi của mình; câu bỏ trống cột này học viên không luyện được. JLPT, BJT chỉ có trắc nghiệm'],
     ['part', 'không', 'Tên nhóm câu trong đề, ví dụ "問題1 Kanji". Khi tạo đề, các dòng cùng nhóm nằm chung một phần; bỏ trống thì nhóm theo cột section'],
   ]), 'HuongDan');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
@@ -363,7 +364,8 @@ router.post('/import/questions', A.requireRole(...AUTHORS), express.text({ type:
     const level = /^N[1-5]$/.test(b.level) ? b.level : null; if (!level) return bad(res, 'Chọn cấp độ của đề.');
     const title = String(b.title || '').trim().slice(0, 150); if (!title) return bad(res, 'Nhập tên đề.');
     const anyEssay = parsed.some((p) => p.q.kind === 'essay');
-    const kindE = kindOf(b.exam_kind, anyEssay);
+    const cats = [...new Set(parsed.map((p) => p.q.catalog).filter(Boolean))];   // không chọn danh mục: mọi dòng cùng kỳ thi thì lấy kỳ thi đó
+    const kindE = kindOf(b.exam_kind || (cats.length === 1 ? cats[0] : ''), anyEssay);
     if (C.MCQ_ONLY.includes(kindE) && anyEssay) return bad(res, CERT_MCQ, 422);
     const diff = Number(b.difficulty) || 0;
     const meta = examMeta({ level, title, minutes: b.minutes, scale: b.scale, publish: b.publish !== '0' });
@@ -575,7 +577,7 @@ router.post('/sample/replace', A.requireRole('admin'), wrap(async (req, res) => 
   });
   res.json(out);
 }));
-const CERT_MCQ = 'Đề JLPT và BJT chỉ gồm câu trắc nghiệm. Đề có câu tự luận, dịch hoặc viết văn hãy chọn danh mục "Thi chuyên" hoặc "EJU".';
+const CERT_MCQ = 'Đề JLPT và BJT chỉ gồm câu trắc nghiệm. Đề có câu tự luận, dịch hoặc viết văn hãy chọn danh mục "Thi chuyên THCS", "Thi chuyên THPT" hoặc "EJU".';
 const kindOf = (want, anyEssay) => (C.EXAM_KINDS[want] ? want : anyEssay ? 'chuyen' : 'jlpt');
 const hasEssay = async (ids) => ids.length > 0 && !!(await db.prepare("SELECT 1 FROM questions WHERE id = ANY(?) AND kind='essay' LIMIT 1").get(ids));
 function cleanExam(b) {

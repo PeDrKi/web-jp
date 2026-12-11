@@ -32,7 +32,7 @@ router.get('/auth/config', (_req, res) => res.json({ email_reset: Mail.enabled }
 router.post('/auth/register', wrap(async (req, res) => {
   const { password, name, website } = req.body || {};
   const kind = String(req.body?.exam_kind || '');
-  if (!C.EXAM_KINDS[kind]) return bad(res, 'Hãy chọn kỳ thi bạn đang ôn (Thi chuyên, JLPT, BJT hoặc EJU).');
+  if (!C.EXAM_KINDS[kind]) return bad(res, 'Hãy chọn kỳ thi bạn đang ôn (Thi chuyên THCS, Thi chuyên THPT, JLPT, BJT hoặc EJU).');
   if (website) return bad(res, 'Không đăng ký được.');   // ô bẫy chống bot (người dùng không thấy ô này)
   const lim = A.limiter('reg|' + req.ip, 50, 3600e3);
   if (lim.blocked) return bad(res, 'Bạn đã tạo quá nhiều tài khoản. Vui lòng thử lại sau.', 429);

@@ -3,13 +3,14 @@
 ## 4 danh mục lớn
 | Danh mục | Loại câu |
 |---|---|
-| **Thi chuyên** | Có tự luận, dịch, tìm lỗi sai, viết văn (作文) |
+| **Thi chuyên THCS** (mã `chuyen`) | Có tự luận, dịch, tìm lỗi sai, viết văn (作文) |
+| **Thi chuyên THPT** (mã `chuyen_thpt`) | Như trên, nhánh THPT |
 | **JLPT** | Chỉ trắc nghiệm |
 | **BJT** | Chỉ trắc nghiệm |
 | **EJU** | Có tự luận (記述) |
 
 - Chọn ở **Sửa đề → Danh mục**, khi tải đề PDF/Word và khi tạo phiếu trả lời. Đề JLPT/BJT có câu tự luận sẽ bị báo lỗi.
-- Không chọn thì hệ thống tự xếp: đề có câu tự luận vào Thi chuyên, còn lại vào JLPT.
+- Không chọn thì hệ thống tự xếp: đề có câu tự luận vào Thi chuyên THCS, còn lại vào JLPT.
 - Học viên chọn danh mục bằng các thẻ ở đầu **Kho đề**, và lọc câu theo danh mục ở **Luyện tập**.
 - Mỗi câu hỏi cũng có danh mục (Ngân hàng câu hỏi → Danh mục). Câu tạo từ tải đề/phiếu trả lời lấy danh mục của đề. Khi cập nhật, câu cũ được gắn theo đề đang chứa nó. Đây là nền để sau này trộn đề theo từng danh mục.
 - Đề "Thi chứng chỉ" cũ được chuyển sang JLPT.
@@ -29,7 +30,7 @@ Khi tải đề PDF/Word, dạng được đoán theo yêu cầu của nhóm câ
 - Bài 作文 có ghi "400〜500字" trong đề được tự đặt giới hạn 500 chữ.
 
 ## Nhập Excel/CSV
-Thêm các cột (không bắt buộc): `difficulty` / **Mức độ** (1–5 hoặc "Khó vừa"), `etype` / **Dạng tự luận** ("Dịch Nhật → Việt", "Viết văn"…), `max_len` / **Giới hạn chữ**, `catalog` / **Danh mục** ("JLPT", "BJT", "EJU", "Thi chuyên"), `part` / **Nhóm câu**.
+Thêm các cột (không bắt buộc): `difficulty` / **Mức độ** (1–5 hoặc "Khó vừa"), `etype` / **Dạng tự luận** ("Dịch Nhật → Việt", "Viết văn"…), `max_len` / **Giới hạn chữ**, `catalog` / **Danh mục** ("JLPT", "BJT", "EJU", "Thi chuyên THCS", "Thi chuyên THPT"), `part` / **Nhóm câu**.
 
 ## Tạo đề từ file Excel/CSV
 Vào **Quản trị → Tải đề lên (Excel/CSV)**, tải file mẫu, điền câu hỏi rồi tải lên. Để tích **Tạo luôn đề thi** và điền tên đề, cấp độ, thời gian, danh mục, mức độ, thang điểm.
@@ -38,7 +39,7 @@ Vào **Quản trị → Tải đề lên (Excel/CSV)**, tải file mẫu, điề
 - Bỏ tích "Tạo luôn đề thi" thì chỉ nhập câu vào ngân hàng (trạng thái Nháp).
 
 ## Tách học viên theo kỳ thi
-- Khi **đăng ký**, học viên chọn kỳ thi đầu tiên của mình: Thi chuyên, JLPT, BJT hoặc EJU.
+- Khi **đăng ký**, học viên chọn kỳ thi đầu tiên của mình: Thi chuyên THCS, Thi chuyên THPT, JLPT, BJT hoặc EJU.
 - Học viên đã chọn kỳ thi chỉ thấy **đề (Kho đề, tìm kiếm, gợi ý), câu luyện tập, lịch sử làm bài và thống kê** của kỳ thi đó. Đề và bài làm của kỳ thi khác không hiện ra, mở bằng đường dẫn trực tiếp cũng bị từ chối.
 - Muốn chuyển kỳ thi, học viên nhờ quản trị viên: **Quản trị → Người dùng → cột Kỳ thi**. Sau khi chuyển, bài làm của kỳ thi cũ bị ẩn (không bị xóa) và hiện lại nếu chuyển về kỳ thi đó.
 - Quản trị viên cũng chọn kỳ thi khi **+ Tạo tài khoản**.

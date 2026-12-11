@@ -269,6 +269,13 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++
     const js = await fetch(base0 + '/vendor/hwime/handwriting-ime.min.js'); ok(js.status === 200 && (await js.text()).includes('HandwritingIME'), 'có thư viện viết tay');
     const bin = await fetch(base0 + '/vendor/hwime/handwriting-ime.data.bin', { method: 'HEAD' }); ok(bin.status === 200 && /max-age=2592000/.test(bin.headers.get('cache-control') || ''), 'dữ liệu nét chữ tải được, cache 30 ngày'); }
   r = await call('gv', 'GET', '/admin/media/usage'); ok(r.s === 200 && r.d.limit > 0 && r.d.bytes >= r.d.audio, 'xem dung lượng kho audio/ảnh');
+  { const up = await call('adm', 'POST', '/admin/media', Buffer.from('ID3xoa-thu-' + Date.now()), { 'content-type': 'audio/mpeg', 'x-filename': 'xoa-thu.mp3' });
+    r = await call('gv', 'DELETE', `/admin/media/${up.d.id}`); ok(r.s === 403, 'giảng viên không xóa được file trong kho');
+    const qq = await call('adm', 'GET', '/admin/questions?section=listening'); const lq = qq.d.items[0];
+    await call('adm', 'PUT', `/admin/questions/${lq.id}`, { ...(await call('adm', 'GET', `/admin/questions/${lq.id}`)).d, audio_url: up.d.url });
+    r = await call('adm', 'DELETE', `/admin/media/${up.d.id}`); ok(r.s === 409, 'file đang được câu hỏi dùng thì không xóa ngay');
+    r = await call('adm', 'DELETE', `/admin/media/${up.d.id}?force=1`); ok(r.s === 200, 'xóa hẳn file khi xác nhận');
+    r = await call('adm', 'GET', '/admin/media'); ok(!r.d.some((m) => m.id === up.d.id), 'file đã biến khỏi kho'); }
   { const lr = await fetch(base.replace(/\/api$/, '') + '/vendor/lame.min.js'); ok(lr.status === 200 && (await lr.text()).includes('Mp3Encoder'), 'có bộ nén MP3 cho trình duyệt'); }
   r = await call('gv', 'GET', '/admin/import/template.xlsx'); ok(r.s === 200, 'tải file mẫu Excel');
   { // ảnh dán trong Excel (kiểu Excel ghi: tiền tố xdr:) gắn vào câu cùng dòng; cột image_url ghi tên file trong kho

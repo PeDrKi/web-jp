@@ -1000,6 +1000,20 @@ router.get('/media/usage', wrap(async (_req, res) => {
   res.json({ files: Number(r.n), bytes: Number(r.b), audio: Number(r.a), limit: STORAGE_LIMIT });
 }));
 router.get('/media', wrap(async (_req, res) => res.json((await db.prepare('SELECT id,filename,mime,size,path,url,created_at FROM media ORDER BY id DESC LIMIT 200').all()).map((m) => ({ ...m, url: mediaUrl(m) })))));
+// Xóa hẳn một file trong kho. Đang được câu hỏi/bài học dùng thì báo lại, trừ khi ?force=1.
+router.delete('/media/:id', A.requireRole('admin'), wrap(async (req, res) => {
+  const m = await db.prepare('SELECT * FROM media WHERE id=?').get(Number(req.params.id));
+  if (!m) return bad(res, 'Không tìm thấy.', 404);
+  if (req.query.force !== '1') {
+    const k = '%' + m.path + '%';
+    const n = (await db.prepare('SELECT COUNT(*) n FROM questions WHERE audio_url LIKE ? OR image_url LIKE ? OR stem LIKE ? OR passage LIKE ?').get(k, k, k, k)).n
+      + (await db.prepare('SELECT COUNT(*) n FROM lessons WHERE dialogue LIKE ? OR doc LIKE ?').get(k, k)).n;
+    if (Number(n)) return bad(res, `File đang được ${n} câu hỏi/bài học dùng.`, 409);
+  }
+  try { await Store.remove(m.path); } catch (e) { console.error(e.message); return bad(res, 'Không xóa được file trên kho lưu trữ.', 502); }
+  await db.prepare('DELETE FROM media WHERE id=?').run(m.id);
+  res.json({ ok: true });
+}));
 
 module.exports = router;
 module.exports.upDir = upDir;

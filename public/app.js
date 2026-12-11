@@ -141,7 +141,7 @@ function shell(path, opts) {
   document.body.classList.toggle('admin-mode', adminMode);
   $('#app').innerHTML = `
   <header class="top"><div class="top-in">
-    ${adminMode ? `<a class="brand" href="#/quan-tri"><i></i><span>Quản trị</span></a><span class="chip adm-badge">${esc(ROLE_NAME[S.user.role] || '')}</span>` : `<a class="brand" href="#/"><i></i><span>Luyện đề tiếng Nhật</span></a>`}
+    ${adminMode ? `<a class="brand" href="#/quan-tri"><img src="/ChieHub.png" alt="ChieHub" title="ChieHub" width="32" height="32"><span>Quản trị</span></a><span class="chip adm-badge">${esc(ROLE_NAME[S.user.role] || '')}</span>` : `<a class="brand" href="#/"><img src="/ChieHub.png" alt="ChieHub" title="ChieHub" width="32" height="32"><span>Luyện đề tiếng Nhật</span></a>`}
     ${focus || adminMode ? '' : `<nav class="main" aria-label="Điều hướng chính">${links.map(([p, t]) => `<a href="#${p}" class="${on(p) ? 'on' : ''}">${t}</a>`).join('')}${isStaff ? `<a href="#/quan-tri" class="${path.startsWith('/quan-tri') ? 'on' : ''}">Quản trị</a>` : ''}</nav>`}
     <div class="top-r">
       ${adminMode ? '<a class="btn sm" href="#/" id="adm-exit" title="Về giao diện học viên">⎋ Thoát quản trị</a>' : ''}

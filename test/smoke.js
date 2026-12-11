@@ -571,6 +571,21 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++
   for (let i = 0; i < 9; i++) await call('x', 'POST', '/auth/login', { email: 'zz@zz.vn', password: 'sai' });
   r = await call('x', 'POST', '/auth/login', { email: 'zz@zz.vn', password: 'sai' }); ok(r.s === 429, 'giới hạn thử đăng nhập sai');
 
+  console.log('Quản trị cao nhất (ẩn)');
+  r = await call('sx', 'POST', '/auth/register', { exam_kind: 'jlpt', email: 'boss@test.vn', password: 'keodanhtruoc1' });   // ai đó đăng ký trước email này
+  process.env.SUPER_ADMIN_EMAIL = 'Boss@test.vn'; process.env.SUPER_ADMIN_PASSWORD = 'Sieu@quan2026';
+  await require('../lib/super').ensureSuper();
+  r = await call('sx', 'GET', '/admin/users'); ok(r.s === 401 || r.s === 403, 'phiên của người đăng ký trước bị hủy');
+  r = await call('sx', 'POST', '/auth/login', { email: 'boss@test.vn', password: 'keodanhtruoc1' }); ok(r.s === 401, 'mật khẩu cũ không còn dùng được');
+  r = await call('sup', 'POST', '/auth/login', { email: 'boss@test.vn', password: 'Sieu@quan2026' }); ok(r.s === 200 && r.d.role === 'admin', 'đăng nhập tài khoản cao nhất');
+  r = await call('sup', 'GET', '/admin/users'); const boss = r.d.find((u) => u.email === 'boss@test.vn'); ok(!!boss, 'tài khoản cao nhất thấy chính mình');
+  r = await call('adm', 'GET', '/admin/users'); ok(!r.d.some((u) => u.email === 'boss@test.vn'), 'admin khác không thấy tài khoản cao nhất');
+  r = await call('adm', 'PATCH', `/admin/users/${boss.id}`, { locked: true }); ok(r.s === 404, 'admin khác không khóa được');
+  r = await call('adm', 'POST', `/admin/users/${boss.id}/reset-link`); ok(r.s === 404, 'admin khác không lấy link đặt lại mật khẩu được');
+  r = await call('adm', 'POST', `/admin/users/${boss.id}/logout-all`); ok(r.s === 404, 'admin khác không đăng xuất được');
+  const nm = mails.length; await call('anon', 'POST', '/auth/forgot', { email: 'boss@test.vn' }); ok(mails.length === nm, 'không gửi thư quên mật khẩu cho tài khoản cao nhất');
+  delete process.env.SUPER_ADMIN_EMAIL; delete process.env.SUPER_ADMIN_PASSWORD;
+
   srv.close();
   console.log(`\nKết quả: ${pass} đạt, ${fail} lỗi`);
   fs.rmSync(tmp, { recursive: true, force: true });

@@ -67,7 +67,7 @@ function keepMailKey() {
 }
 if (require.main === module) {
   const { ready, file } = require('./lib/db');
-  ready.then(autoSeed).then(() => app.listen(PORT, () => console.log(`Web luyện đề tiếng Nhật chạy tại http://localhost:${PORT} · CSDL: ${file}`)))
+  ready.then(autoSeed).then(require('./lib/super').ensureSuper).then(() => app.listen(PORT, () => console.log(`Web luyện đề tiếng Nhật chạy tại http://localhost:${PORT} · CSDL: ${file}`)))
     .then(() => keepMailKey())
     .catch(() => process.exit(1));
 }

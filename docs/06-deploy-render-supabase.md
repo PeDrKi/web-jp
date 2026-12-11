@@ -46,6 +46,14 @@ Không cần tạo bảng hay bucket: ứng dụng tự tạo khi khởi động
 
 Lần chạy đầu, vì `SEED_ON_EMPTY=1` và database trống, hệ thống tự nạp dữ liệu mẫu (90 câu, 8 đề, 10 bài đời sống) cùng 5 tài khoản `admin@nihongo.local`, `giangvien@nihongo.local`, `bientap@...`, `duyet@...`, `hocvien@...`, **tất cả dùng mật khẩu SEED_PASSWORD**. Đăng nhập admin, vào Quản trị → Người dùng để khóa các tài khoản mẫu không dùng.
 
+### Tài khoản quản trị cao nhất (ẩn)
+
+Vào Render → service → **Environment**, thêm 2 biến rồi **Save** (web tự khởi động lại):
+- `SUPER_ADMIN_EMAIL`: email đăng nhập.
+- `SUPER_ADMIN_PASSWORD`: mật khẩu (ít nhất 8 ký tự, có chữ và số).
+
+Mỗi lần khởi động, web tạo tài khoản này (hoặc đặt lại đúng mật khẩu trên nếu email đã có người đăng ký trước, và đăng xuất mọi phiên cũ). Tài khoản có quyền admin, nhưng admin khác không thấy nó trong danh sách Người dùng, không khóa, đổi quyền hay lấy link đặt lại mật khẩu được, và "Quên mật khẩu" không gửi thư cho nó. Muốn đổi mật khẩu: sửa `SUPER_ADMIN_PASSWORD` trên Render (đổi trong Cài đặt của web sẽ bị ghi đè ở lần khởi động sau). Không ghi 2 giá trị này vào mã nguồn hay GitHub.
+
 Không muốn dữ liệu mẫu: xóa biến `SEED_ON_EMPTY` trước khi deploy, rồi tự tạo tài khoản quản trị bằng cách chạy seed từ máy (bước 5) hoặc đăng ký rồi đổi vai trò trong Supabase (bảng `users`, cột `role` = `admin`).
 
 ## Bước 4. Cập nhật phiên bản mới

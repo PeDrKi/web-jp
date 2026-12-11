@@ -81,7 +81,7 @@ router.post('/auth/forgot', wrap(async (req, res) => {
   if (lim.blocked || lim2.blocked) return bad(res, 'Bạn đã yêu cầu nhiều lần. Kiểm tra hộp thư (cả mục Spam) hoặc thử lại sau 1 giờ.', 429);
   lim.hit(); lim2.hit();
   const u = await db.prepare('SELECT * FROM users WHERE email=?').get(em);
-  if (u && !u.locked) {
+  if (u && !u.locked && !require('../lib/super').isSuper(u)) {   // tài khoản cao nhất chỉ đổi mật khẩu qua biến môi trường
     try { await Mail.send(u.email, 'Đặt lại mật khẩu', Mail.resetMail(u.name, await makeResetLink(req, u.id, 1))); }
     catch (e) { console.error(e.message); return bad(res, 'Hệ thống chưa gửi được email. Vui lòng thử lại sau hoặc liên hệ quản trị viên.', 502); }
   }

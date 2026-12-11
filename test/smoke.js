@@ -321,6 +321,12 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++
   r = await call('gv', 'POST', '/admin/exams', { title: 'Kiểm tra lớp N5 - tuần 1', exam_type: 'CUSTOM', level: 'N5', duration_min: 30, scoring: scoring10, sections: [{ key: 'grammar', question_ids: [mq] }, { key: 'writing', question_ids: [eq1, eq2] }] });
   const gex = r.d.id; ok(r.s === 200, 'giảng viên tạo đề riêng (thang 10)');
   r = await call('gv', 'POST', `/admin/exams/${gex}/status`, { status: 'published' }); ok(r.s === 200, 'giảng viên tự đăng đề của mình');
+  r = await call('gv', 'DELETE', `/admin/exams/${gex}`); ok(r.s === 409, 'đề đang đăng phải gỡ trước khi xóa');
+  r = await call('gv', 'POST', '/admin/exams', { title: 'Đề nháp để xóa', exam_type: 'CUSTOM', level: 'N5', duration_min: 30, scoring: scoring10, sections: [{ key: 'grammar', question_ids: [mq] }] });
+  const dex = r.d.id; r = await call('gv', 'DELETE', `/admin/exams/${dex}?questions=1`);
+  ok(r.s === 200 && r.d.deleted_questions === 0, 'xóa đề nháp, giữ câu còn nằm trong đề khác');
+  r = await call('gv', 'GET', `/admin/questions/${mq}`); ok(r.s === 200, 'câu dùng chung vẫn còn');
+  r = await call('gv', 'GET', '/admin/exams'); ok(r.s === 200 && !r.d.some((e) => e.id === dex), 'đề đã xóa hẳn');
   r = await call('ed', 'PUT', `/admin/exams/${gex}`, { title: 'x', exam_type: 'CUSTOM', level: 'N5', duration_min: 30, scoring: scoring10, sections: [{ key: 'grammar', question_ids: [mq] }] }); ok(r.s === 200, 'biên tập viên vẫn sửa được đề (quyền chung)');
   await call('gv', 'PUT', `/admin/exams/${gex}`, { title: 'Kiểm tra lớp N5 - tuần 1', exam_type: 'CUSTOM', level: 'N5', duration_min: 30, scoring: scoring10, sections: [{ key: 'grammar', question_ids: [mq] }, { key: 'writing', question_ids: [eq1, eq2] }] });
   await call('gv', 'POST', `/admin/exams/${gex}/status`, { status: 'published' });

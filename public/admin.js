@@ -318,7 +318,8 @@ async function examEditor(id) {
     <label>Thang điểm (JSON; tự điền theo cấp độ, có thể sửa để thêm kỳ thi mới)</label><textarea name="scoring" rows="7" style="font-family:monospace">${esc(JSON.stringify(E.scoring, null, 2))}</textarea>
     <div id="eerr" class="alert bad mt" hidden></div>
     ${id && !mine ? `<div class="alert mt">Đề của ${esc(E.author || 'người khác')}: bạn chỉ xem được.</div>` : ''}
-    <div class="row mt">${editable ? '<button class="primary">Lưu đề</button>' : ''}${id && E.status === 'draft' && editable ? (T ? '<button type="button" class="accent" id="e-pub">Đăng đề cho học viên</button>' : '<button type="button" id="e-pend">Gửi duyệt</button>') : ''}${id && E.status === 'pending' && canRev ? '<button type="button" class="accent" id="e-pub">Duyệt & đăng</button><button type="button" id="e-draft">Trả về nháp</button>' : ''}${id && E.status === 'published' && canRev ? '<button type="button" class="danger" id="e-rm">Gỡ đề</button>' : ''}${id && E.status === 'removed' && editable ? `${T ? '<button type="button" class="accent" id="e-pub">Đăng lại</button>' : ''}<button type="button" id="e-draft">Chuyển về nháp</button>` : ''}</div></form>`);
+    <div class="row mt">${editable ? '<button class="primary">Lưu đề</button>' : ''}${id && E.status === 'draft' && editable ? (T ? '<button type="button" class="accent" id="e-pub">Đăng đề cho học viên</button>' : '<button type="button" id="e-pend">Gửi duyệt</button>') : ''}${id && E.status === 'pending' && canRev ? '<button type="button" class="accent" id="e-pub">Duyệt & đăng</button><button type="button" id="e-draft">Trả về nháp</button>' : ''}${id && E.status === 'published' && canRev ? '<button type="button" class="danger" id="e-rm">Gỡ đề</button>' : ''}${id && E.status === 'removed' && editable ? `${T ? '<button type="button" class="accent" id="e-pub">Đăng lại</button>' : ''}<button type="button" id="e-draft">Chuyển về nháp</button>` : ''}</div></form>
+    ${id && E.status !== 'published' && editable ? `<div class="card mt"><b class="bad-text">Xóa đề</b><p class="small muted">Xóa hẳn đề, không hoàn tác được. Bài học viên đã làm vẫn nằm trong lịch sử của họ.</p><label class="inline mt"><input type="checkbox" id="e-delq"> Xóa luôn các câu hỏi chỉ nằm trong đề này</label><div class="mt"><button type="button" class="danger" id="e-del">Xóa đề</button></div></div>` : ''}`);
   const f = $('#ef');
   const drawPick = () => {
     const lv = f.elements.level.value, types = [...new Set(pool.filter((q) => q.level === lv && q.qtype).map((q) => q.qtype))].sort();
@@ -347,6 +348,8 @@ async function examEditor(id) {
   const st = (s) => async () => { try { if (s === 'published' && T && editable) await api('PUT', `/admin/exams/${id}`, body()); await api('POST', `/admin/exams/${id}/status`, { status: s }); toast('Đã cập nhật.'); render(); } catch (e) { const b = $('#eerr'); b.hidden = false; b.textContent = e.message; } };
   const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
   on('#e-pend', st('pending')); on('#e-pub', st('published')); on('#e-draft', st('draft')); on('#e-rm', st('removed'));
+  on('#e-del', async () => { const wq = $('#e-delq').checked; if (!(await confirmBox(`Xóa hẳn đề "${E.title}"${wq ? ' và các câu hỏi chỉ nằm trong đề này' : ''}? Không hoàn tác được.`))) return;
+    try { const r = await api('DELETE', `/admin/exams/${id}${wq ? '?questions=1' : ''}`); toast(`Đã xóa đề${r.deleted_questions ? ` và ${r.deleted_questions} câu hỏi` : ''}.`); nav('/quan-tri/de'); } catch (e) { toast(e.message, true); } });
 }
 route(/^\/quan-tri\/de\/moi$/, () => examEditor(null), ST);
 route(/^\/quan-tri\/de\/(\d+)$/, (id) => examEditor(Number(id)), ST);

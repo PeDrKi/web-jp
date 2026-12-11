@@ -527,6 +527,27 @@ async function sampleState() {
   const has = !!(await db.prepare('SELECT 1 FROM exams WHERE title=?').get(NEW_SAMPLE().title));
   return { old: ex, new_title: NEW_SAMPLE().title, has_new: has };
 }
+// Xóa hẳn đề. withQ: xóa luôn câu không còn nằm trong đề nào khác (ownerId: chỉ câu của người này).
+// Lượt làm của học viên giữ nguyên vì đã lưu bản chụp đề; bài giao trong lớp hiện "(đề đã xóa)".
+async function dropExams(delIds, withQ, ownerId = null) {
+  if (!delIds.length) return [];
+  const old = await db.prepare('SELECT id,title,sections FROM exams WHERE id = ANY(?)').all(delIds);
+  const oldQ = new Set(old.flatMap((e) => j(e.sections, []).flatMap((x) => x.question_ids)));
+  const others = (await db.prepare('SELECT id,sections FROM exams').all()).filter((e) => !delIds.includes(Number(e.id)));
+  const used = new Set(others.flatMap((e) => j(e.sections, []).flatMap((x) => x.question_ids)));
+  let dropQ = withQ ? [...oldQ].filter((id) => !used.has(id)) : [];
+  if (dropQ.length && ownerId) dropQ = (await db.prepare('SELECT id FROM questions WHERE id = ANY(?) AND created_by=?').all(dropQ, ownerId)).map((r) => Number(r.id));
+  await db.prepare('DELETE FROM exams WHERE id = ANY(?)').run(delIds);
+  if (dropQ.length) for (const t of ['question_versions', 'comments', 'reports']) await db.prepare(`DELETE FROM ${t} WHERE question_id = ANY(?)`).run(dropQ);
+  if (dropQ.length) await db.prepare('DELETE FROM questions WHERE id = ANY(?)').run(dropQ);
+  // bỏ các bước "làm đề" trỏ tới đề đã xóa trong khóa học
+  const gone = new Set(old.map((e) => e.title));
+  for (const c of await db.prepare('SELECT id,steps FROM courses').all()) {
+    const steps = j(c.steps, []); const kept = steps.filter((x) => !(x.type === 'exam' && gone.has(x.ref)));
+    if (kept.length !== steps.length) await db.prepare('UPDATE courses SET steps=? WHERE id=?').run(JSON.stringify(kept), c.id);
+  }
+  return dropQ;
+}
 router.get('/sample', A.requireRole('admin'), wrap(async (_req, res) => res.json(await sampleState())));
 router.post('/sample/replace', A.requireRole('admin'), wrap(async (req, res) => {
   const st = await sampleState(), D = NEW_SAMPLE();
@@ -541,20 +562,7 @@ router.post('/sample/replace', A.requireRole('admin'), wrap(async (req, res) => 
   for (const [i, q] of qs.entries()) { const errs = C.validateQuestion(q); if (errs.length) return bad(res, `Đề mẫu mới, câu ${i + 1}: ${errs.join('; ')}`, 500); }
   const out = await tx(async () => {
     const delIds = st.old.map((e) => e.id);
-    const old = delIds.length ? await db.prepare('SELECT id,sections FROM exams WHERE id = ANY(?)').all(delIds) : [];
-    const oldQ = new Set(old.flatMap((e) => j(e.sections, []).flatMap((x) => x.question_ids)));
-    const others = (await db.prepare('SELECT id,sections FROM exams').all()).filter((e) => !delIds.includes(Number(e.id)));
-    const used = new Set(others.flatMap((e) => j(e.sections, []).flatMap((x) => x.question_ids)));
-    const dropQ = [...oldQ].filter((id) => !used.has(id));
-    if (delIds.length) await db.prepare('DELETE FROM exams WHERE id = ANY(?)').run(delIds);
-    if (dropQ.length) for (const t of ['question_versions', 'comments', 'reports']) await db.prepare(`DELETE FROM ${t} WHERE question_id = ANY(?)`).run(dropQ);
-    if (dropQ.length) await db.prepare('DELETE FROM questions WHERE id = ANY(?)').run(dropQ);
-    // bỏ các bước "làm đề" trỏ tới đề đã xóa trong khóa học
-    const gone = new Set(st.old.map((e) => e.title));
-    for (const c of await db.prepare('SELECT id,steps FROM courses').all()) {
-      const steps = j(c.steps, []); const kept = steps.filter((x) => !(x.type === 'exam' && gone.has(x.ref)));
-      if (kept.length !== steps.length) await db.prepare('UPDATE courses SET steps=? WHERE id=?').run(JSON.stringify(kept), c.id);
-    }
+    const dropQ = await dropExams(delIds, true);
     let created = null;
     if (qs.length) {
       const ids = []; for (const q of qs) ids.push(await insertQuestion(q, req.user.id, 'published'));
@@ -608,6 +616,14 @@ router.put('/exams/:id', A.requireRole(...AUTHORS), wrap(async (req, res) => {
   (await db.prepare('UPDATE exams SET title=?,exam_type=?,exam_kind=?,difficulty=?,level=?,duration_min=?,description=?,sections=?,scoring=?,status=?,version=version+1,updated_at=? WHERE id=?')
     .run(e.title, e.exam_type, e.exam_kind, e.difficulty, e.level, e.duration_min, e.description, JSON.stringify(e.sections), JSON.stringify(e.scoring), status, now(), old.id));
   res.json({ ok: true });
+}));
+router.delete('/exams/:id', A.requireRole(...AUTHORS), wrap(async (req, res) => {
+  const e = await db.prepare('SELECT id,status,created_by FROM exams WHERE id=?').get(Number(req.params.id));
+  if (!e) return bad(res, 'Không tìm thấy.', 404);
+  if (!owns(req.user, e.created_by)) return bad(res, NOT_OWNER, 403);
+  if (e.status === 'published') return bad(res, 'Hãy gỡ đề trước khi xóa.', 409);
+  const dropQ = await tx(() => dropExams([Number(e.id)], req.query.questions === '1', req.user.role === 'teacher' ? req.user.id : null));
+  res.json({ ok: true, deleted_questions: dropQ.length });
 }));
 router.post('/exams/:id/status', wrap(async (req, res) => {
   const old = (await db.prepare('SELECT * FROM exams WHERE id=?').get(Number(req.params.id)));

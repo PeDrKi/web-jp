@@ -68,7 +68,8 @@ const HELP_STAFF = [
   ['de-thi', '🧩 Đề thi', `<ul>
     <li><b>Đề thi → ＋ Tạo đề:</b> đặt tên, cấp độ, thời gian, kỳ thi; tick chọn câu cho từng phần (lọc được theo dạng câu). Không bắt buộc đủ các phần.</li>
     <li>Thang điểm: 10, 100 hoặc theo JLPT. Đề chỉ đăng được khi mọi câu đã đăng.</li>
-    <li>Nút <b>Câu hỏi</b> cạnh mỗi đề mở danh sách câu của đề đó.</li></ul>`],
+    <li>Nút <b>Câu hỏi</b> cạnh mỗi đề mở danh sách câu của đề đó.</li>
+    <li><b>Gỡ đề</b> chỉ ẩn đề khỏi học viên. Muốn <b>xóa hẳn</b>: gỡ đề trước, rồi kéo xuống cuối trang sửa đề, bấm <b>Xóa đề</b> (tích thêm nếu muốn xóa luôn các câu chỉ nằm trong đề đó). Bài học viên đã làm vẫn còn trong lịch sử.</li></ul>`],
   ['media', '🎧 Kho audio/ảnh', `<ul>
     <li>Tải file một lần, dùng cho nhiều câu: bấm vào link của file rồi dán vào câu hỏi, hoặc ghi tên file trong Excel.</li>
     <li>Audio được <b>nén tự động</b> (MP3 48 kbps, nhẹ hơn 3–5 lần). Bỏ tích nếu cần giữ bản gốc. Trên cùng trang hiện dung lượng đã dùng trên 1 GB.</li></ul>`],

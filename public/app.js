@@ -7,10 +7,17 @@ const SECTIONS = { vocab: 'Văn tự - từ vựng', conversation: 'Hội thoạ
 const ETYPES = { short: 'Trả lời ngắn', fix: 'Tìm và sửa lỗi sai', ja_vi: 'Dịch Nhật → Việt', vi_ja: 'Dịch Việt → Nhật', composition: 'Viết văn (作文)' };
 const SKILLS = { fill: 'Điền từ', order: 'Sắp xếp câu', vi_ja: 'Dịch Việt → Nhật', ja_vi: 'Dịch Nhật → Việt', fix: 'Tìm lỗi sai', grammar: 'Ngữ pháp', vocab: 'Từ vựng', reading: 'Đọc hiểu', listening: 'Nghe hiểu' };
 const DIFFS = ['Chưa xếp mức', 'Cơ bản', 'Vừa', 'Khó vừa', 'Khó', 'Rất khó'];
-const EXAM_KINDS = { chuyen: 'Thi chuyên THCS', chuyen_thpt: 'Thi chuyên THPT', jlpt: 'JLPT', bjt: 'BJT', eju: 'EJU' };
+const EXAM_KINDS = { chuyen: 'Thi chuyên THCS', chuyen_thpt: 'Thi chuyên THPT', jlpt: 'JLPT', bjt: 'BJT', eju: 'EJU · Tiếng Nhật', eju_toan1: 'EJU · Toán 1', eju_sogo: 'EJU · Sogo' };
+// Kỳ thi học viên chọn khi đăng ký. Chọn EJU thì thấy cả 3 môn (khóa 'eju' = môn Tiếng Nhật, dữ liệu EJU cũ thuộc môn này).
+const LEARNER_KINDS = { chuyen: 'Thi chuyên THCS', chuyen_thpt: 'Thi chuyên THPT', jlpt: 'JLPT', bjt: 'BJT', eju: 'EJU' };
+const KIND_GROUP = { eju_toan1: 'eju', eju_sogo: 'eju' };
+const kindsOf = (k) => (k ? [k, ...Object.keys(KIND_GROUP).filter((x) => KIND_GROUP[x] === k)] : []);
+const inScope = (scope, kind) => !scope || kindsOf(scope).includes(kind || 'jlpt');
 const MCQ_ONLY = ['jlpt', 'bjt'];
 // kỳ thi của học viên (rỗng: nhân sự hoặc học viên cũ chưa chọn, thấy tất cả)
-const myKind = () => (S.user && S.user.role === 'learner' && EXAM_KINDS[S.user.exam_kind] ? S.user.exam_kind : '');
+const myKind = () => (S.user && S.user.role === 'learner' && LEARNER_KINDS[S.user.exam_kind] ? S.user.exam_kind : '');
+// danh mục chọn được trong Kho đề / Luyện tập: học viên EJU chọn được từng môn, nhân sự thấy tất cả
+const kindTabs = () => (myKind() ? kindsOf(myKind()).map((k) => [k, EXAM_KINDS[k]]) : Object.entries(EXAM_KINDS));
 // Giống lib/content.js: dịch sang tiếng Việt đếm theo từ, viết tiếng Nhật đếm theo chữ (không tính khoảng trắng)
 const lenUnit = (etype) => (etype === 'ja_vi' ? 'words' : 'chars');
 const countLen = (t, unit) => (unit === 'words' ? (String(t || '').match(/\S+/g) || []).length : [...String(t || '').replace(/\s/g, '')].length);
@@ -233,9 +240,9 @@ function partChips(secs) {
 }
 route(/^\/de$/, async () => {
   const q = S.query;
-  let cat = myKind() || (EXAM_KINDS[q.loai] ? q.loai : '');
+  let cat = EXAM_KINDS[q.loai] && (!myKind() || kindsOf(myKind()).includes(q.loai)) ? q.loai : '';
   view(`<h1>Kho đề</h1>
-  ${myKind() ? `<p class="muted">Kỳ thi của bạn: <b>${EXAM_KINDS[myKind()]}</b>. Muốn chuyển sang kỳ thi khác, hãy nhờ quản trị viên.</p>` : ''}<div class="tabs mb" role="tablist" id="cat-tabs" ${myKind() ? 'style="display:none"' : ''}>${[['', 'Tất cả'], ...Object.entries(EXAM_KINDS)].map(([k, v]) => `<button class="tab ${cat === k ? 'on' : ''}" role="tab" aria-selected="${cat === k}" data-cat="${k}">${v}</button>`).join('')}</div>
+  ${myKind() ? `<p class="muted">Kỳ thi của bạn: <b>${LEARNER_KINDS[myKind()]}</b>. Muốn chuyển sang kỳ thi khác, hãy nhờ quản trị viên.</p>` : ''}<div class="tabs mb" role="tablist" id="cat-tabs" ${kindTabs().length < 2 ? 'style="display:none"' : ''}>${[['', 'Tất cả'], ...kindTabs()].map(([k, v]) => `<button class="tab ${cat === k ? 'on' : ''}" role="tab" aria-selected="${cat === k}" data-cat="${k}">${v}</button>`).join('')}</div>
   <div class="card flat"><div class="field-row">
     <div><label for="f-lv">Cấp độ</label><select id="f-lv"><option value="">Tất cả</option>${['N5', 'N4', 'N3', 'N2', 'N1'].map((l) => `<option>${l}</option>`).join('')}</select></div>
     <div><label for="f-diff">Mức độ</label><select id="f-diff"><option value="">Tất cả</option>${DIFFS.slice(1).map((d, i) => `<option value="${i + 1}">${d}</option>`).join('')}</select></div>
@@ -283,7 +290,7 @@ route(/^\/luyen$/, async () => {
   <div class="card"><div class="field-row">
     <div><label for="p-lv">Cấp độ</label><select id="p-lv"><option value="">Tất cả</option>${levels.map((l) => `<option>${l}</option>`).join('')}</select></div>
     <div><label for="p-sec">Phần thi</label><select id="p-sec"><option value="">Tất cả</option>${Object.entries(SECTIONS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
-    <div ${myKind() ? 'style="display:none"' : ''}><label for="p-cat">Danh mục</label><select id="p-cat"><option value="">Tất cả</option>${Object.entries(EXAM_KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+    <div ${kindTabs().length < 2 ? 'style="display:none"' : ''}><label for="p-cat">Danh mục</label><select id="p-cat"><option value="">Tất cả</option>${kindTabs().map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
     <div><label for="p-df">Mức độ</label><select id="p-df"><option value="">Tất cả</option>${DIFFS.slice(1).map((d, i) => `<option value="${i + 1}">${d}</option>`).join('')}</select></div>
     <div><label for="p-qt">Dạng câu</label><select id="p-qt"></select></div>
     <div><label for="p-n">Số câu</label><select id="p-n">${[5, 10, 15, 20].map((n) => `<option ${n === 10 ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
@@ -735,7 +742,7 @@ route(/^\/dang-nhap$/, () => {
 route(/^\/dang-ky$/, () => {
   if (S.user) return nav('/');
   view(`<div class="card auth"><h2>Tạo tài khoản</h2><form id="rf" novalidate><label for="n">Tên hiển thị</label><input id="n" required maxlength="60" autocomplete="name"><label for="e">Email</label><input id="e" type="email" required autocomplete="email">
-    <label for="k">Kỳ thi bạn đang ôn</label><select id="k" required><option value="">Chọn kỳ thi…</option>${Object.entries(EXAM_KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+    <label for="k">Kỳ thi bạn đang ôn</label><select id="k" required><option value="">Chọn kỳ thi…</option>${Object.entries(LEARNER_KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
     <div class="small muted">Bạn chỉ thấy đề của kỳ thi này. Muốn chuyển kỳ thi sau này, hãy nhờ quản trị viên.</div>
     ${pwField('p', 'Mật khẩu (ít nhất 8 ký tự, có chữ và số)', 'new-password')}<div id="ps" class="small"></div>
     ${pwField('p2', 'Nhập lại mật khẩu', 'new-password')}
@@ -787,7 +794,7 @@ route(/^\/cai-dat$/, async () => {
     <select id="s-fs" aria-label="Cỡ chữ" style="width:auto">${[['s', 'Chữ nhỏ'], ['m', 'Chữ vừa'], ['l', 'Chữ lớn'], ['xl', 'Chữ rất lớn']].map(([v, t]) => `<option value="${v}" ${(S.settings.fontSize || 'm') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <p class="small muted mt">Viết tay: bấm vào ô gõ tiếng Nhật rồi bấm nút ✍ ở góc dưới (hoặc Alt+Shift+H). Dữ liệu nét chữ từ <a href="https://kanjivg.tagaini.net" target="_blank" rel="noopener">KanjiVG</a> (CC BY-SA 3.0), danh sách từ gợi ý từ wordfreq (CC BY-SA 4.0).</p></div>
   <div class="card mt"><h3>Tài khoản</h3><form id="nf" class="row" style="align-items:flex-end"><div style="flex:1;min-width:200px"><label for="nm">Tên hiển thị</label><input id="nm" maxlength="60" required value="${esc(u.name)}"></div><button>Lưu tên</button></form>
-    <p class="muted mt">Email: <b>${esc(u.email)}</b></p>${u.role === 'learner' ? `<p class="muted">Kỳ thi: <b>${u.exam_kind && EXAM_KINDS[u.exam_kind] ? EXAM_KINDS[u.exam_kind] : 'chưa chọn (xem tất cả)'}</b>. Muốn chuyển kỳ thi, hãy nhờ quản trị viên.</p>` : ''}
+    <p class="muted mt">Email: <b>${esc(u.email)}</b></p>${u.role === 'learner' ? `<p class="muted">Kỳ thi: <b>${u.exam_kind && LEARNER_KINDS[u.exam_kind] ? EXAM_KINDS[u.exam_kind] : 'chưa chọn (xem tất cả)'}</b>. Muốn chuyển kỳ thi, hãy nhờ quản trị viên.</p>` : ''}
     <div class="row"><a class="btn" href="#/bao-loi">Báo lỗi của tôi</a><button id="lo">Đăng xuất</button><button id="loa" title="Dùng khi bạn đăng nhập ở máy lạ hoặc nghi bị lộ mật khẩu">Đăng xuất mọi thiết bị</button>${u.role === 'learner' ? '<button class="danger" id="del">Xóa tài khoản và dữ liệu</button>' : ''}</div></div>
   <div class="card mt"><h3>${u.has_password ? 'Đổi mật khẩu' : 'Đặt mật khẩu'}</h3>${u.has_password ? '' : '<p class="small muted">Tài khoản chưa có mật khẩu. Đặt mật khẩu để đăng nhập bằng email.</p>'}<form id="pf" novalidate style="max-width:420px">
     ${u.has_password ? pwField('pc', 'Mật khẩu hiện tại', 'current-password') : ''}${pwField('pn', 'Mật khẩu mới', 'new-password')}<div id="ps" class="small"></div>${pwField('pn2', 'Nhập lại mật khẩu mới', 'new-password')}

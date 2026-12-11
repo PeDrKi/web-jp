@@ -3,7 +3,7 @@
 const helpKbd = (s) => `<span class="kbd">${s}</span>`;
 const HELP_LEARNER = [
   ['bat-dau', '🚪 Đăng ký và đăng nhập', `<ul>
-    <li>Bấm <b>Đăng ký</b>, nhập tên, email, mật khẩu và <b>chọn kỳ thi bạn đang ôn</b> (Thi chuyên THCS, Thi chuyên THPT, JLPT, BJT, EJU). Sau đó web chỉ hiện đề và câu luyện tập của kỳ thi này.</li>
+    <li>Bấm <b>Đăng ký</b>, nhập tên, email, mật khẩu và <b>chọn kỳ thi bạn đang ôn</b> (Thi chuyên THCS, Thi chuyên THPT, JLPT, BJT, EJU). Chọn EJU thì thấy cả 3 môn Tiếng Nhật, Toán 1, Sogo. Sau đó web chỉ hiện đề và câu luyện tập của kỳ thi này.</li>
     <li>Muốn đổi sang kỳ thi khác: nhờ quản trị viên đổi. Bài đã làm của kỳ thi cũ vẫn có tên và điểm trong Lịch sử, nhưng không mở lại được.</li>
     <li>Quên mật khẩu: ở trang Đăng nhập bấm <b>Quên mật khẩu</b>, web gửi link đặt lại qua email.</li></ul>`],
   ['lam-de', '📝 Làm đề thi', `<ul>

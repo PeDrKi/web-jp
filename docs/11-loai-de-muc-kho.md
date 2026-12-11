@@ -7,7 +7,9 @@
 | **Thi chuyên THPT** (mã `chuyen_thpt`) | Như trên, nhánh THPT |
 | **JLPT** | Chỉ trắc nghiệm |
 | **BJT** | Chỉ trắc nghiệm |
-| **EJU** | Có tự luận (記述) |
+| **EJU · Tiếng Nhật** (mã `eju`) | Có tự luận (記述) |
+| **EJU · Toán 1** (mã `eju_toan1`) | Môn Toán 1 |
+| **EJU · Sogo** (mã `eju_sogo`) | Môn Tổng hợp (総合科目) |
 
 - Chọn ở **Sửa đề → Danh mục**, khi tải đề PDF/Word và khi tạo phiếu trả lời. Đề JLPT/BJT có câu tự luận sẽ bị báo lỗi.
 - Không chọn thì hệ thống tự xếp: đề có câu tự luận vào Thi chuyên THCS, còn lại vào JLPT.
@@ -30,7 +32,7 @@ Khi tải đề PDF/Word, dạng được đoán theo yêu cầu của nhóm câ
 - Bài 作文 có ghi "400〜500字" trong đề được tự đặt giới hạn 500 chữ.
 
 ## Nhập Excel/CSV
-Thêm các cột (không bắt buộc): `difficulty` / **Mức độ** (1–5 hoặc "Khó vừa"), `etype` / **Dạng tự luận** ("Dịch Nhật → Việt", "Viết văn"…), `max_len` / **Giới hạn chữ**, `catalog` / **Danh mục** ("JLPT", "BJT", "EJU", "Thi chuyên THCS", "Thi chuyên THPT"), `part` / **Nhóm câu**.
+Thêm các cột (không bắt buộc): `difficulty` / **Mức độ** (1–5 hoặc "Khó vừa"), `etype` / **Dạng tự luận** ("Dịch Nhật → Việt", "Viết văn"…), `max_len` / **Giới hạn chữ**, `catalog` / **Danh mục** ("JLPT", "BJT", "EJU" hoặc "EJU Tiếng Nhật", "EJU Toán 1", "EJU Sogo", "Thi chuyên THCS", "Thi chuyên THPT"), `part` / **Nhóm câu**.
 
 ## Tạo đề từ file Excel/CSV
 Vào **Quản trị → Tải đề lên (Excel/CSV)**, tải file mẫu, điền câu hỏi rồi tải lên. Để tích **Tạo luôn đề thi** và điền tên đề, cấp độ, thời gian, danh mục, mức độ, thang điểm.
@@ -39,7 +41,7 @@ Vào **Quản trị → Tải đề lên (Excel/CSV)**, tải file mẫu, điề
 - Bỏ tích "Tạo luôn đề thi" thì chỉ nhập câu vào ngân hàng (trạng thái Nháp).
 
 ## Tách học viên theo kỳ thi
-- Khi **đăng ký**, học viên chọn kỳ thi đầu tiên của mình: Thi chuyên THCS, Thi chuyên THPT, JLPT, BJT hoặc EJU.
+- Khi **đăng ký**, học viên chọn kỳ thi đầu tiên của mình: Thi chuyên THCS, Thi chuyên THPT, JLPT, BJT hoặc EJU. Học viên EJU thấy cả 3 môn và lọc được từng môn.
 - Học viên đã chọn kỳ thi chỉ thấy **đề (Kho đề, tìm kiếm, gợi ý), câu luyện tập, lịch sử làm bài và thống kê** của kỳ thi đó. Đề và bài làm của kỳ thi khác không hiện ra, mở bằng đường dẫn trực tiếp cũng bị từ chối.
 - Muốn chuyển kỳ thi, học viên nhờ quản trị viên: **Quản trị → Người dùng → cột Kỳ thi**. Sau khi chuyển, bài làm của kỳ thi cũ bị ẩn (không bị xóa) và hiện lại nếu chuyển về kỳ thi đó.
 - Quản trị viên cũng chọn kỳ thi khi **+ Tạo tài khoản**.

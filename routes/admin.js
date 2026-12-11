@@ -226,8 +226,8 @@ const COL_ALIAS = { 'loai': 'kind', 'loại': 'kind', 'loại câu': 'kind', 'ca
   'câu hỏi': 'stem', 'nội dung': 'stem', 'đoạn văn': 'passage', 'đáp án 1': 'option1', 'đáp án 2': 'option2', 'đáp án 3': 'option3', 'đáp án 4': 'option4',
   'đáp án đúng': 'answer', 'giải thích': 'explanation', 'đáp án mẫu': 'model_answer', 'đáp án chấp nhận': 'accepted', 'điểm': 'points',
   'mức độ': 'difficulty', 'độ khó': 'difficulty', 'dạng tự luận': 'etype', 'giới hạn chữ': 'max_len', 'giới hạn': 'max_len', 'danh mục': 'catalog', 'loại đề': 'catalog', 'nhóm': 'part', 'nhóm câu': 'part', 'phần đề': 'part', 'mondai': 'part', 'file nghe': 'audio_url', 'hình ảnh': 'image_url', 'ảnh': 'image_url', 'hình': 'image_url', 'link ảnh': 'image_url', 'link audio': 'audio_url', 'kịch bản nghe': 'audio_script', 'kỳ thi': 'catalog', 'kì thi': 'catalog' };
-const CAT_ALIAS = { 'chuyen thcs': 'chuyen', thcs: 'chuyen', 'chuyen thpt': 'chuyen_thpt', thpt: 'chuyen_thpt' };
-const parseCatalog = (v) => { const n = C.normalize(v).replace(/^thi\s+/, '').replace(/[\s_-]+/g, ' ').trim(); const k = CAT_ALIAS[n] || n.replace(/ /g, '_'); return C.EXAM_KINDS[k] ? k : ''; };
+const CAT_ALIAS = { 'chuyen thcs': 'chuyen', thcs: 'chuyen', 'chuyen thpt': 'chuyen_thpt', thpt: 'chuyen_thpt', 'eju tieng nhat': 'eju', 'eju toan 1': 'eju_toan1', 'eju toan1': 'eju_toan1', 'eju toan': 'eju_toan1', 'toan 1': 'eju_toan1', 'eju sogo': 'eju_sogo', sogo: 'eju_sogo', 'eju tong hop': 'eju_sogo' };
+const parseCatalog = (v) => { const n = C.normalize(v).replace(/^thi\s+/, '').replace(/[\s_\-·.:]+/g, ' ').trim(); const k = CAT_ALIAS[n] || n.replace(/ /g, '_'); return C.EXAM_KINDS[k] ? k : ''; };
 // "Khó vừa", "3", "dịch Nhật → Việt"… → giá trị lưu trong CSDL
 const DIFF_NAMES = C.DIFFS.map((d) => C.normalize(d));
 const parseDiff = (v) => { const s = String(v ?? '').trim(); if (/^[0-5]$/.test(s)) return Number(s); const i = DIFF_NAMES.indexOf(C.normalize(s)); return i > 0 ? i : 0; };
@@ -309,7 +309,7 @@ router.get('/import/template.xlsx', (_req, res) => {
     ['difficulty', 'không', 'Mức độ: 1-5 hoặc Cơ bản, Vừa, Khó vừa, Khó, Rất khó. Bỏ trống = chưa xếp mức'],
     ['etype', 'tự luận', 'Kiểu tự luận: Trả lời ngắn, Tìm và sửa lỗi sai, Dịch Nhật → Việt, Dịch Việt → Nhật, Viết văn'],
     ['max_len', 'không', 'Giới hạn độ dài câu trả lời tự luận (dịch sang tiếng Việt: số từ; viết tiếng Nhật: số chữ). 0 hoặc trống = không giới hạn'],
-    ['catalog', 'nên có', 'Kỳ thi: chuyen (Thi chuyên THCS), chuyen_thpt (Thi chuyên THPT), jlpt, bjt, eju. Học viên chỉ thấy câu thuộc kỳ thi của mình; câu bỏ trống cột này học viên không luyện được. JLPT, BJT chỉ có trắc nghiệm'],
+    ['catalog', 'nên có', 'Kỳ thi: chuyen (Thi chuyên THCS), chuyen_thpt (Thi chuyên THPT), jlpt, bjt, eju (EJU Tiếng Nhật), eju_toan1 (EJU Toán 1), eju_sogo (EJU Sogo). Học viên chỉ thấy câu thuộc kỳ thi của mình; câu bỏ trống cột này học viên không luyện được. JLPT, BJT chỉ có trắc nghiệm'],
     ['part', 'không', 'Tên nhóm câu trong đề, ví dụ "問題1 Kanji". Khi tạo đề, các dòng cùng nhóm nằm chung một phần; bỏ trống thì nhóm theo cột section'],
   ]), 'HuongDan');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
@@ -869,7 +869,7 @@ router.patch('/users/:id', A.requireRole('admin'), wrap(async (req, res) => {
   const role = ROLES_ALL.includes(req.body?.role) ? req.body.role : u.role;
   const plan = ['free', 'pro'].includes(req.body?.plan) ? req.body.plan : u.plan;
   const locked = req.body && 'locked' in req.body ? (req.body.locked ? 1 : 0) : u.locked;
-  const kind = req.body && 'exam_kind' in req.body ? (C.EXAM_KINDS[req.body.exam_kind] ? req.body.exam_kind : '') : (u.exam_kind || '');   // chuyển kỳ thi: bài làm của kỳ thi cũ bị ẩn, không bị xóa
+  const kind = req.body && 'exam_kind' in req.body ? (C.LEARNER_KINDS[req.body.exam_kind] ? req.body.exam_kind : '') : (u.exam_kind || '');   // chuyển kỳ thi: bài làm của kỳ thi cũ bị ẩn, không bị xóa
   (await db.prepare('UPDATE users SET role=?, plan=?, locked=?, exam_kind=? WHERE id=?').run(role, plan, locked, kind, id));
   res.json({ ok: true });
 }));
@@ -882,7 +882,7 @@ router.post('/users', A.requireRole('admin'), wrap(async (req, res) => {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(em)) return bad(res, 'Email không hợp lệ.');
   if (await db.prepare('SELECT 1 FROM users WHERE email=?').get(em)) return bad(res, 'Email này đã có tài khoản.', 409);
   const role = ROLES_ALL.includes(b.role) ? b.role : 'learner';
-  const kind = C.EXAM_KINDS[b.exam_kind] ? b.exam_kind : '';
+  const kind = C.LEARNER_KINDS[b.exam_kind] ? b.exam_kind : '';
   const pw = String(b.password || '');
   if (pw) { const pp = A.passwordProblem(pw, em); if (pp) return bad(res, pp); }
   const r = await db.prepare('INSERT INTO users(email,name,pass_hash,role,exam_kind,created_at) VALUES(?,?,?,?,?,?)')

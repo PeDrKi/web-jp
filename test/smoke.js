@@ -588,6 +588,20 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++
     r = await call('hv2', 'POST', '/auth/register', { exam_kind: 'chuyen', email: 'thcs@x.vn', password: 'matkhau123' });
     r = await call('hv2', 'GET', '/exams'); ok(!r.d.some((e) => e.id === thpt), 'học viên THCS không thấy đề THPT'); }
 
+  console.log('EJU 3 môn');
+  { const X = require('xlsx'); const mk = async (cat, title) => { const wb = X.utils.book_new();
+      X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['kind', 'level', 'section', 'stem', 'option1', 'option2', 'answer', 'explanation', 'catalog', 'part'], ['mcq', 'N2', 'reading', title + ' câu 1', 'A', 'B', 1, 'x', cat, 'Phần 1']]), 'S');
+      const r = await call('adm', 'POST', `/admin/import/questions?exam=1&title=${encodeURIComponent(title)}&level=N2&minutes=30&scale=100&publish=1`, X.write(wb, { type: 'buffer', bookType: 'xlsx' }), { 'content-type': 'application/octet-stream' }); return r.d.exam_id; };
+    const tm = await mk('EJU Toán 1', 'EJU toan thu'), sg = await mk('Sogo', 'EJU sogo thu'), jp = await mk('EJU', 'EJU tieng nhat thu');
+    r = await call('adm', 'GET', '/admin/exams'); ok(r.d.find((e) => e.id === tm)?.exam_kind === 'eju_toan1' && r.d.find((e) => e.id === sg)?.exam_kind === 'eju_sogo' && r.d.find((e) => e.id === jp)?.exam_kind === 'eju', 'nhập đề EJU theo từng môn');
+    r = await call('ej', 'POST', '/auth/register', { exam_kind: 'eju', email: 'eju@x.vn', password: 'matkhau123' }); ok(r.s === 200, 'đăng ký kỳ thi EJU');
+    r = await call('ej2', 'POST', '/auth/register', { exam_kind: 'eju_toan1', email: 'eju2@x.vn', password: 'matkhau123' }); ok(r.s === 400, 'không đăng ký riêng một môn EJU');
+    r = await call('ej', 'GET', '/exams'); ok([tm, sg, jp].every((id) => r.d.some((e) => e.id === id)) && r.d.every((e) => /^eju/.test(e.exam_kind)), 'học viên EJU thấy cả 3 môn, không thấy kỳ thi khác');
+    r = await call('ej', 'GET', '/exams?exam_kind=eju_toan1'); ok(r.d.length && r.d.every((e) => e.exam_kind === 'eju_toan1'), 'lọc riêng môn Toán 1');
+    r = await call('ej', 'POST', '/attempts', { exam_id: tm, mode: 'practice' }); ok(r.s === 200, 'học viên EJU làm được đề Toán 1');
+    r = await call('t3', 'POST', '/attempts', { exam_id: tm, mode: 'practice' }); ok(r.s === 403, 'học viên kỳ thi khác không làm được đề EJU');
+    r = await call('ej', 'POST', '/attempts', { practice: { catalog: 'eju_sogo', count: 5 } }); ok(r.s === 200 && r.d.questions.length >= 1, 'luyện tập riêng môn Sogo'); }
+
   console.log('Quản trị cao nhất (ẩn)');
   r = await call('sx', 'POST', '/auth/register', { exam_kind: 'jlpt', email: 'boss@test.vn', password: 'keodanhtruoc1' });   // ai đó đăng ký trước email này
   process.env.SUPER_ADMIN_EMAIL = 'Boss@test.vn'; process.env.SUPER_ADMIN_PASSWORD = 'Sieu@quan2026';
